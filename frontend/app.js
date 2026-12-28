@@ -1,0 +1,1355 @@
+
+const dict={"Dashboard": "Главная", "Clients": "Клиенты", "Estimates": "Сметы", "Price Book": "Расценки", "Invoices": "Счета", "Business overview": "Обзор бизнеса", "+ New estimate": "+ Новая смета", "Your private local workspace": "Ваше локальное рабочее пространство", "Quoted value": "Сумма предложений", "Local data & backup": "Данные и резервные копии", "Data is stored in SQLite on this Mac. Export a backup regularly.": "Данные хранятся в SQLite на этом Mac. Регулярно скачивайте резервные копии.", "Export backup": "Скачать резервную копию", "Restore backup": "Восстановить копию", "Name": "Имя", "Email": "Эл. почта", "Phone": "Телефон", "Address": "Адрес", "+ Add client": "+ Добавить клиента", "Starter rates are examples — adjust to your actual pricing.": "Начальные расценки приведены для примера — укажите свои цены.", "Service": "Услуга", "Unit": "Ед. изм.", "Rate ($)": "Цена ($)", "+ Add service": "+ Добавить работу", "Project": "Проект", "Client": "Клиент", "Status": "Статус", "Total": "Итого", "Open": "Открыть", "Create an invoice from a saved estimate.": "Создайте счёт из сохранённой сметы.", "Amount": "Сумма", "Unpaid": "Не оплачен", "Paid": "Оплачен", "View": "Просмотр", "Estimate builder": "Создание сметы", "Back": "Назад", "Customer & project": "Клиент и проект", "Choose existing client": "Выберите клиента из базы", "Select client": "Выбрать клиента", "Client name": "Имя клиента", "Property address": "Адрес объекта", "Project name": "Название проекта", "Scope of work": "Перечень работ", "Description": "Описание", "Qty": "Кол-во", "Rate": "Цена", "Custom": "Своя работа", "Pricing & terms": "Стоимость и условия", "Material cost ($)": "Себестоимость материалов ($)", "Material markup (%)": "Наценка на материалы (%)", "Discount ($)": "Скидка ($)", "Deposit (%)": "Предоплата (%)", "Notes / scope exclusions": "Примечания / исключения из объёма работ", "Draft": "Черновик", "Sent": "Отправлена", "Accepted": "Принята", "Declined": "Отклонена", "Save estimate": "Сохранить смету", "Preview / PDF": "Просмотр / PDF", "Create invoice": "Создать счёт", "Print / Save as PDF": "Печать / Сохранить PDF", "Deposit: ": "Предоплата: ", "Enter a name": "Введите имя", "Enter client and project": "Укажите клиента и проект", "Browser storage unavailable. Export a backup before closing.": "Хранилище браузера недоступно. Скачайте резервную копию перед закрытием.", "Replace current local records with backup?": "Заменить текущие данные резервной копией?", "Invalid backup file": "Некорректный файл резервной копии", "LVP Flooring Installation": "Монтаж LVP", "Carpet Removal": "Демонтаж ковролина", "Interior Painting": "Внутренняя покраска", "Drywall Installation": "Монтаж гипсокартона", "Subfloor Replacement": "Замена чернового пола", "New service": "Новая услуга", "Custom work": "Индивидуальная работа"};Object.assign(dict,{"Edit":"Редактировать","Save changes":"Сохранить изменения","Cancel":"Отмена","Edit client":"Редактирование клиента","Add client":"Добавление клиента"});Object.assign(dict,{"Search clients":"Поиск клиентов","Search by name, phone, email or address":"Поиск по имени, телефону, email или адресу","Clear":"Очистить","No clients found":"Клиенты не найдены","Showing":"Показано","of":"из"});Object.assign(dict,{"Add 10 demo clients":"Добавить 10 тестовых клиентов","Remove demo clients":"Удалить тестовых клиентов","Remove only demo clients?":"Удалить только тестовых клиентов?","Demo":"Тест"});let clientSearch="";let lang=ownerProfile.language||"en";;function t(v){return lang==="ru"?(dict[v]||v):lang==="es"?(spanish[v]||v):v}function setLang(v){authRequest("language",{language:v});lang=v;try{localStorage.setItem("foxfix-lang",v)}catch{};render()}
+const key='foxfix-local-v1'; const demoClients=[{"id": "demo-client-1", "name": "James Miller", "email": "james.miller@example.com", "phone": "(717) 555-0110", "address": "100 Example Lane, Carlisle, PA", "demo": true}, {"id": "demo-client-2", "name": "Sarah Thompson", "email": "sarah.thompson@example.com", "phone": "(717) 555-0111", "address": "107 Example Lane, Mechanicsburg, PA", "demo": true}, {"id": "demo-client-3", "name": "Michael Davis", "email": "michael.davis@example.com", "phone": "(717) 555-0112", "address": "114 Example Lane, Camp Hill, PA", "demo": true}, {"id": "demo-client-4", "name": "Emily Wilson", "email": "emily.wilson@example.com", "phone": "(717) 555-0113", "address": "121 Example Lane, Dillsburg, PA", "demo": true}, {"id": "demo-client-5", "name": "Robert Anderson", "email": "robert.anderson@example.com", "phone": "(717) 555-0114", "address": "128 Example Lane, Harrisburg, PA", "demo": true}, {"id": "demo-client-6", "name": "Jessica Brown", "email": "jessica.brown@example.com", "phone": "(717) 555-0115", "address": "135 Example Lane, York, PA", "demo": true}, {"id": "demo-client-7", "name": "Daniel Taylor", "email": "daniel.taylor@example.com", "phone": "(717) 555-0116", "address": "142 Example Lane, Boiling Springs, PA", "demo": true}, {"id": "demo-client-8", "name": "Ashley Moore", "email": "ashley.moore@example.com", "phone": "(717) 555-0117", "address": "149 Example Lane, New Kingstown, PA", "demo": true}, {"id": "demo-client-9", "name": "Christopher Martin", "email": "christopher.martin@example.com", "phone": "(717) 555-0118", "address": "156 Example Lane, Enola, PA", "demo": true}, {"id": "demo-client-10", "name": "Amanda Clark", "email": "amanda.clark@example.com", "phone": "(717) 555-0119", "address": "163 Example Lane, Chambersburg, PA", "demo": true}]; const seed={clients:structuredClone(demoClients),estimates:[],invoices:[],prices:[{name:'LVP Flooring Installation',unit:'sq. ft.',rate:3.5},{name:'Carpet Removal',unit:'sq. ft.',rate:.75},{name:'Interior Painting',unit:'sq. ft.',rate:3},{name:'Drywall Installation',unit:'sq. ft.',rate:3.1},{name:'Subfloor Replacement',unit:'sq. ft.',rate:6}]};let db, revision=0;const historyMessages={
+ approved_change_order:['Approved change orders must stay unchanged in their original project.','Согласованные дополнительные работы должны сохраняться без изменений в исходном проекте.','Las órdenes de cambio aprobadas deben conservarse sin cambios en su proyecto original.'],
+ signed_contract:['A signed contract must be preserved.','Необходимо сохранить подписанный договор без изменений.','El contrato firmado debe conservarse sin cambios.'],
+ payment_history:['Recorded payments must be preserved.','Необходимо сохранить историю платежей.','Se debe conservar el historial de pagos.'],
+ invalid_payment:['Check the payment date, amount and invoice balance.','Проверьте дату, сумму платежа и остаток по счёту.','Revise la fecha, el importe y el saldo de la factura.']
+};
+function historyMessage(code){return historyMessages[code]?.[{en:0,ru:1,es:2}[lang]]||code}
+function api(method, payload){const x=new XMLHttpRequest();x.open(method,method==='GET'?'/api/state?includeAppointmentVersions=true':'/api/state',false);x.setRequestHeader('X-Company-Id',ownerProfile.companyId);x.setRequestHeader('X-FoxFix','local');if(payload)x.setRequestHeader('Content-Type','application/json');x.send(payload?JSON.stringify(payload):null);if(x.status===401){location.replace('/');throw Error('Session expired')}if(x.status===422)throw Error(historyMessage(JSON.parse(x.responseText).error));if(x.status!==200)throw Error('SQLite: '+x.status+' '+x.responseText);const result=JSON.parse(x.responseText);
+if(payload && result.materialIds){
+ for(const [clientIndex,position,expenseId] of result.materialIds){
+  payload.data.clients[clientIndex].expenses[position].id=expenseId;
+ }
+}
+if(method==='GET' && result.data)trackAppointmentVersions(result.data,result.appointmentVersions);
+return result}try{const r=api('GET');revision=r.revision;db=r.data||{...structuredClone(seed),clients:[]};if(!db.company){const legacy={name:'Fox-Fix Remodel and Repair LLC',license:'PA201015',website:'foxfixremodel.com',color:'#e77827',documentLanguage:'en'};for(const k of ['estimates','invoices','contracts'])for(const d of db[k]||[])if(!d.companySnapshot)d.companySnapshot=structuredClone(legacy);db.company={...baseCompany(),...(ownerProfile.companyId==='legacy'&&r.data&&/fox.fix/i.test(ownerProfile.company)?{license:legacy.license,website:legacy.website}: {})};revision=api('PUT',{revision,data:db}).revision}}catch(e){document.getElementById('app').textContent='Database unavailable / База данных недоступна. Запустите приложение через Start Fox-Fix.command.';throw e}let page='Clients',draft=null;const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),usd=n=>Number(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'}),id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),save=()=>{try{revision=api('PUT',{revision,data:db}).revision}catch(e){alert('SAVE FAILED / ДАННЫЕ НЕ СОХРАНЕНЫ. Export backup / Скачайте резервную копию. '+e.message);throw e}},sum=d=>d.items.reduce((s,x)=>s+(+x.qty||0)*(+x.rate||0),0)+materialsTotal(d)-(enabled(d,'discount')?(+d.discount||0):0)+(d.charges||[]).reduce((s,x)=>s+(+x.amount||0),0);function go(p){if(['Dashboard','Clients','Calendar','Price Book','Projects','Estimates','Invoices','Contracts'].includes(p)){activeClient=null;activeProject=null;}if(p==='ClientCard')activeProject=null;page=p;render()}function render(){document.documentElement.lang=lang; $('enBtn').className=lang==='en'?'':'secondary';$('ruBtn').className=lang==='ru'?'':'secondary';$('esBtn').className=lang==='es'?'':'secondary'; $('nav').innerHTML=['Dashboard','Clients','Projects','Calendar','Price Book'].map(p=>`<button data-workspace-page="${p}" class="${(page===p||(p==='Projects'&&page==='ProjectCard')||(p==='Clients'&&['ClientCard','Editor','InvoiceEditor','ContractEditor'].includes(page)))?'active':''}" onclick="go('${p}')">${t(p)}</button>`).join('')+`<div class="nav-docs"><small>${t('Client documents')}</small><button data-workspace-page="Estimates" class="${page==='Estimates'?'active':''}" onclick="activeClient=null;go('Estimates')">${t('Estimates')}</button><button data-workspace-page="Invoices" class="${page==='Invoices'?'active':''}" onclick="activeClient=null;go('Invoices')">${t('Invoices')}</button><button data-workspace-page="Contracts" class="${page==='Contracts'?'active':''}" onclick="activeClient=null;go('Contracts')">${t('Contracts')}</button></div>`;updateBrand();let a=$('app');if(page==='Calendar'){renderCalendar();return}if(page==='Settings'){companySettings();return}if(page==='Dashboard'){a.innerHTML=`<div class="top"><h1>${t("Business overview")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><p class="muted">${t("Your private local workspace")}</p><div class="grid">${[['Clients',db.clients.length],['Estimates',db.estimates.length],['Quoted value',usd(db.estimates.reduce((s,d)=>s+sum(d),0))],['Invoices',db.invoices.length]].map(([n,v])=>`<div class="panel"><div class="muted">${t(n)}</div><div class="metric">${v}</div></div>`).join('')}</div>${dashboardCashChart()}`}else if(page==='Clients'){a.innerHTML=`<div class="top"><h1>${t("Clients")}</h1><button id="openClientForm" type="button" aria-haspopup="dialog" onclick="clientFormDialog()">${t("+ Add client")}</button></div><div class="panel"><label for="clientSearch">${t("Search clients")}</label><div class="client-search"><input id="clientSearch" type="search" autocomplete="off" placeholder="${t("Search by name, phone, email or address")}" value="${esc(clientSearch)}" oninput="clientSearch=this.value;renderClientResults()"><button class="secondary" onclick="clearClientSearch()">${t("Clear")}</button></div><div class="row" style="margin-bottom:12px"><button class="secondary" onclick="addDemoClients()">${t("Add 10 demo clients")}</button><button class="secondary" onclick="removeDemoClients()">${t("Remove demo clients")}</button></div><p class="muted" id="clientCount" aria-live="polite">${clientCountText()}</p><div class="scroll"><table class="clients-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">${t("Name")}</th><th scope="col">${t("Email")}</th><th scope="col">${t("Phone")}</th><th scope="col">${t("Address")}</th><th scope="col"></th></tr></thead><tbody id="clientResults" role="rowgroup">${clientRows()}</tbody></table></div></div>`}else if(page==='Price Book'){a.innerHTML=`<h1>${t("Price Book")}</h1><p class="muted">${t("Starter rates are examples \u2014 adjust to your actual pricing.")}</p><div class="panel scroll"><table><tr><th>${t("Service")}</th><th>${t("Unit")}</th><th>${t("Rate ($)")}</th><th></th></tr>${db.prices.map((p,i)=>`<tr>${['name','unit','rate'].map(k=>`<td><input ${k==='rate'?'type="number" min="0" step=".01"':''} value="${esc(p[k])}" onchange="editPriceField(${i},'${k}',this)"></td>`).join('')}<td><button class="danger" onclick="confirmPriceRemoval(${i})">×</button></td></tr>`).join('')}</table><p><button onclick="savePriceChange('POST',null,{name:t('New service'),unit:'job',rateCents:0})">${t("+ Add service")}</button></p></div>`}else if(page==='Estimates'){a.innerHTML=`<div class="top"><h1>${t("Estimates")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><div class="panel scroll">${estimateListTable()}</div>`}else if(page==='Invoices')invoicesPage();else if(page==='Projects')a.innerHTML=projectList();else if(page==='ProjectCard')projectCard();else if(page==='ClientCard')clientCard();else if(page==='InvoiceEditor')invoiceEditor();else if(page==='Editor')editor();else if(page==='Contracts')a.innerHTML=contractsList();else if(page==='ContractEditor')contractEditor();else if(page==='ContractTemplate')contractTemplate()}
+function addDemoClients(){for(const c of demoClients)if(!db.clients.some(x=>x.id===c.id))db.clients.push(structuredClone(c));save();renderClientResults()}function removeDemoClients(){if(!confirm(t('Remove only demo clients?')))return;db.clients=db.clients.filter(c=>!c.demo||projects().some(p=>p.clientId===c.id));save();renderClientResults()}function matchingClients(){const q=clientSearch.trim().toLowerCase();const digits=q.replace(/\D/g,'');const phoneQuery=digits.length>0&&/^[+\d\s().-]+$/.test(q);return db.clients.map((c,i)=>({c,i})).filter(({c})=>!q||['name','email','phone','address'].some(k=>String(c[k]??'').toLowerCase().includes(q))||(phoneQuery&&String(c.phone??'').replace(/\D/g,'').includes(digits)))}function clientCountText(){return `${t('Showing')} ${matchingClients().length} ${t('of')} ${db.clients.length}`}function clientRows(){
+ const matches=matchingClients();
+ if(!matches.length)return `<tr role="row"><td role="cell" colspan="5" class="muted">${t('No clients found')}</td></tr>`;
+ const fields=[['name','Name'],['email','Email'],['phone','Phone'],['address','Address']];
+ return matches.map(({c,i})=>`<tr role="row" data-client-id="${esc(c.id)}">
+  ${fields.map(([key,label])=>`<td role="cell" ${key==='phone'?'class="client-phone"':''}>
+   ${key!=='name'?'<span class="contact-field-label" aria-hidden="true">'+esc(t(label))+'</span>':''}
+   <span class="contact-field-value">${esc(c[key])}</span>
+   ${key==='name'&&c.demo?` <small class="tag">${t('Demo')}</small>`:''}
+  </td>`).join('')}
+  <td role="cell" class="contact-actions"><button onclick="openClientAt(${i})">${t('Open client')}</button>
+   <button class="secondary" onclick="editClient(${i})">${t('Edit')}</button></td>
+ </tr>`).join('');
+}
+function renderClientResults(){$('clientResults').innerHTML=clientRows();$('clientCount').textContent=clientCountText()}function clearClientSearch(){clientSearch='';$('clientSearch').value='';renderClientResults();$('clientSearch').focus()}function scrollBehavior(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}function returnToClient(clientId){if(clientId===null)return;let row=Array.from(document.querySelectorAll('#clientResults tr[data-client-id]')).find(r=>r.dataset.clientId===String(clientId));if(!row){clientSearch='';$('clientSearch').value='';renderClientResults();row=Array.from(document.querySelectorAll('#clientResults tr[data-client-id]')).find(r=>r.dataset.clientId===String(clientId))}if(!row)return;row.classList.add('client-return-highlight');row.scrollIntoView({behavior:scrollBehavior(),block:'center',inline:'nearest'});row.querySelector('button')?.focus({preventScroll:true});setTimeout(()=>row.classList.remove('client-return-highlight'),3000)}function editClient(i){
+ const client=db.clients[i];
+ if(client)clientFormDialog(client);
+}
+let pendingContactCreate=null;
+
+function writeResource(method, path, fields={}, expected=revision, version, requestKey) {
+ const xhr=new XMLHttpRequest();
+ try {
+  xhr.open(method,'/api/v1/'+path+(method==='DELETE'?'?revision='+expected:''),false);
+  xhr.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  xhr.setRequestHeader('X-FoxFix','local');
+  xhr.setRequestHeader('Content-Type','application/json');
+  if(version)xhr.setRequestHeader('If-Match',version);
+  if(requestKey)xhr.setRequestHeader('Idempotency-Key',requestKey);
+  xhr.send(method==='DELETE'?null:JSON.stringify({...fields,revision:expected}));
+  if(xhr.status===401){location.replace('/');return false;}
+  if(xhr.status===412 && version){
+   alert(({ru:'Встреча изменилась. Скопируйте свои правки, закройте форму и обновите календарь.',
+    es:'La cita cambió. Copie sus cambios, cierre el formulario y actualice el calendario.',
+    en:'The appointment changed. Copy your edits, close the form and refresh the calendar.'})[lang]);
+   return false;
+  }
+  if(xhr.status<200 || xhr.status>=300)throw Error();
+  const state=api('GET');
+  db=state.data;revision=state.revision;
+  return true;
+ } catch {
+  alert(({ru:'Сохранение не подтверждено. Обновите страницу и проверьте данные.',es:'Guardado sin confirmar. Actualice la página y revise los datos.',en:'Save not confirmed. Reload and check your changes.'})[lang]+' ('+xhr.status+')');
+  return false;
+ }
+}
+function clientFormDialog(client) {
+ const fields=[
+  ['Name','text','name'],['Email','text','email'],
+  ['Phone','tel','tel'],['Address','text','street-address']
+ ];
+ const body=`<form id="clientForm">
+  <div class="client-form-fields">
+   ${fields.map(([name,type,autocomplete])=>`<div>
+    <label for="c${name}">${t(name)}</label>
+    <input id="c${name}" type="${type}" autocomplete="${autocomplete}" value="${esc(client?.[name.toLowerCase()]||'')}" ${name==='Name'?'required':''} ${name==='Email'?'inputmode="email"':''}>
+   </div>`).join('')}
+   ${clientLanguageSelect('cLanguage',client?.language)}
+  </div>
+  <p id="clientFormError" role="alert" hidden></p>
+ </form>`;
+ let clientId=client?.id ?? null;
+ let attempt;
+ const dialog=foxDialog(client?'Edit client':'Add client',body,client?'Save changes':'Add client',
+  null,false,{focusTitle:true,form:'clientForm'});
+ dialog.classList.add('client-form-dialog');
+ const confirm=$('foxConfirm');
+ $('clientForm').onsubmit=event=>{
+  event.preventDefault();
+  const error=$('clientFormError');
+  error.hidden=true;
+  const contact=Object.fromEntries(fields.map(([name])=>[name.toLowerCase(),$('c'+name).value.trim()]));
+  contact.language=$('cLanguage').value;
+  if(!contact.name){
+   error.textContent=t('Enter a name');
+   error.hidden=false;
+   $('cName').focus();
+   return;
+  }
+
+  if(clientId!==null){
+   if(!writeResource('PATCH','clients/'+encodeURIComponent(clientId),contact))return;
+  }else{
+   const fingerprint=JSON.stringify(contact);
+   if(!attempt || attempt!==pendingContactCreate){
+    attempt=pendingContactCreate?.fingerprint===fingerprint
+     ? pendingContactCreate
+     : {key:crypto.randomUUID(),revision,contact,fingerprint};
+   }
+   pendingContactCreate=attempt;
+   const created=createClient(attempt,error);
+   if(!created)return;
+   if(attempt.fingerprint!==fingerprint){
+    // The retry saved the original submission. Keep the later edits in the dialog.
+    clientId=created.id;
+    $('foxDialogTitle').textContent=t('Edit client');
+    confirm.textContent=t('Save changes');
+    renderClientResults();
+    return;
+   }
+  }
+  dialog.close();
+  renderClientResults();
+  returnToClient(clientId);
+ };
+}
+
+function createClient(attempt,error) {
+ const request=new XMLHttpRequest();
+ try{
+  request.open('POST','/api/v1/clients',false);
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('Idempotency-Key',attempt.key);
+  request.setRequestHeader('Content-Type','application/json');
+  request.send(JSON.stringify({revision:attempt.revision,...attempt.contact}));
+  if(request.status===401){location.replace('/');return;}
+  if(request.status===409 || request.status===422)pendingContactCreate=null;
+  if(request.status===409){
+   const state=api('GET');
+   if(state.data){db=state.data;revision=state.revision;}
+  }
+  if(request.status!==201)throw Error(String(request.status));
+  const created=JSON.parse(request.responseText).item;
+  const state=api('GET');
+  db=state.data;revision=state.revision;
+  pendingContactCreate=null;
+  return created;
+ }catch{
+  const messages={
+   ru:'Сохранение не подтверждено. Проверьте поля и повторите сохранение.',
+   es:'Guardado sin confirmar. Revise los campos e intente guardar de nuevo.',
+   en:'Save not confirmed. Check the fields and try saving again.'
+  };
+  error.textContent=messages[lang]+' ('+(request.status||'network')+')';
+  error.hidden=false;
+ }
+}
+function savePriceChange(method,index,fields){
+ const request=new XMLHttpRequest();
+ const row=index===null?'':'/rows/'+index;
+ const url='/api/v1/price-book'+row+(method==='DELETE'?'?revision='+revision:'');
+ try{
+  request.open(method,url,false);
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('Content-Type','application/json');
+  request.send(method==='DELETE'?null:JSON.stringify({revision,...fields}));
+  if(request.status===401){location.replace('/');return}
+  if(request.status!==200&&request.status!==201)throw Error();
+  const result=JSON.parse(request.responseText);
+  revision=result.revision;
+  if(method==='PATCH'){db.prices[index]=result.item;return}
+  if(method==='POST')db.prices.push(result.item);
+  else db.prices.splice(index,1);
+  render();
+ }catch{
+  alert(({en:'Price change not confirmed. Refresh the price book before retrying.',ru:'Изменение расценки не подтверждено. Обновите справочник и повторите попытку.',es:'Cambio de tarifa sin confirmar. Actualice el catálogo antes de reintentar.'})[lang]);
+  const state=api('GET');db=state.data;revision=state.revision;render();
+ }
+}
+function editPriceField(index,key,input){
+ if(!input.checkValidity()||(key==='name'&&!input.value.trim())||(key==='rate'&&input.value==='')){
+  input.value=db.prices[index][key];return;
+ }
+ savePriceChange('PATCH',index,key==='rate'?{rateCents:cents(input.value)}:{[key]:input.value});
+}
+function confirmPriceRemoval(index){
+ foxDialog('Delete',`<p>${esc(db.prices[index].name)}</p><p>${t('This action cannot be undone.')}</p>`,
+  'Confirm deletion',()=>savePriceChange('DELETE',index),true);
+}
+function newEstimate(){draft={id:crypto.randomUUID(),project:'',client:'',address:'',items:[],materials:0,markup:0,discount:0,deposit:30,notes:'',status:'Draft'};if(activeClient){const c=db.clients.find(x=>x.id===activeClient);if(c)Object.assign(draft,{clientId:c.id,client:c.name,address:c.address})}go('Editor')}function edit(i){const matches=db.estimates.filter(x=>String(x.id)===String(i));if(matches.length!==1)return;draft=structuredClone(matches[0]);draft.clientId=draft.clientId||clientFor(draft)?.id||'';go('Editor')}function field(k,label,type='text'){return `<div><label>${t(label)}</label><input type="${type}" value="${esc(draft[k])}" oninput="draft['${k}']=this.value;totals()"></div>`}function trashIcon(){
+ return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"
+   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+   <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/>
+  </svg>`;
+}
+function deleteControlContent(label){
+ return `${trashIcon()}<span class="delete-control-label">${esc(label)}</span>`;
+}
+function estimateTrashButton(label, action) {
+ const name=esc(label);
+ return `<button type="button" class="estimate-trash" aria-label="${name}" title="${name}" onclick="${action}">${trashIcon()}</button>`;
+}
+Object.assign(dict,{'Remove work item':'Удалить работу','Remove charge':'Удалить расход','Remove term':'Удалить условие'});
+Object.assign(spanish,{'Remove work item':'Eliminar trabajo','Remove charge':'Eliminar cargo','Remove term':'Eliminar condición'});
+function estimateItemEditor(){
+ const fields=[['name','Description'],['qty','Qty'],['unit','Unit'],['rate','Rate']];
+ const headers=[...fields.map(([,label])=>label),'Amount'];
+ const records=draft.items.map((item,index)=>({
+  values:[...fields.map(([key,label])=>`<input aria-label="${esc(t(label))}" value="${esc(item[key])}"
+   ${key==='qty'||key==='rate'?'type="number" step=".01" inputmode="decimal"':''}
+   oninput="draft.items[${index}]['${key}']=this.value;totals()">
+   ${key==='name'&&lang==='ru'&&t(item[key])!==item[key]?`<small class="muted">${esc(t(item[key]))}</small>`:''}`),
+   `<span id="line${index}"></span>`],
+  actions:estimateTrashButton(t('Remove work item'), `draft.items.splice(${index},1);editor()`)
+ }));
+ return recordTable(headers,records,'estimate-work-table');
+}
+function editor(){$('app').innerHTML=`<div class="top estimate-editor-heading"><h1>${t("Estimate builder")}</h1><button class="secondary estimate-editor-back" onclick="returnClient('Estimates')"><span aria-hidden="true">←</span> ${t("Back")}</button></div><div class="panel document-editor-panel estimate-panel"><h3>${t("Customer & project")}</h3><label>${t("Choose existing client")}</label><select onchange="pickClient(this.value)"><option value="">${t("Select client")}</option>${db.clients.filter(c=>!activeClient||c.id===activeClient).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><p></p><div class="grid estimate-customer">${field('client','Client name')}${field('address','Property address')}${field('project','Project name')}</div></div><div class="panel document-editor-panel estimate-panel"><h3>${t("Scope of work")}</h3>${estimateItemEditor()}<div class="form-actions estimate-service"><select id="service" aria-label="${esc(t("Price Book"))}">${db.prices.map((p,i)=>`<option value="${i}">${esc(t(p.name))}</option>`).join('')}</select><div class="estimate-service-actions"><button onclick="addLine()">${t("+ Add service")}</button><button class="secondary" onclick="draft.items.push({name:'Custom work',qty:1,unit:'job',rate:0});editor()">${t("Custom")}</button></div></div></div><div class="panel document-editor-panel estimate-panel"><h3>${t("Pricing & terms")}</h3><div id="estimatePricingFields">${pricingEditor()}</div><label>${t("Status")}</label><select onchange="draft.status=this.value">${['Draft','Sent','Accepted','Declined'].map(s=>`<option ${draft.status===s?'selected':''} value="${s}">${t(s)}</option>`).join('')}</select><p class="total" id="total"></p><p class="right muted" id="dep"></p><div class="form-actions estimate-document-actions"><button onclick="if(storeEstimate())returnClient('Estimates')">${t("Save estimate")}</button><button class="secondary" onclick="preview(draft,'ESTIMATE')">${t("Preview / PDF")}</button><button class="secondary" onclick="makeInvoice()">${t("Create invoice")}</button></div></div>`;totals()}function pickClient(i){let c=db.clients.find(x=>x.id===i);if(c){draft.clientId=c.id;draft.client=c.name;draft.address=c.address;draft.documentLanguage=c.language||company().documentLanguage;editor()}}function addLine(){let p=db.prices[+$('service').value];if(p){draft.items.push({...p,qty:1});editor()}}let estimateTotalTimer;
+function totals({keepDisplay=false}={}){
+ const total=$('total'),deposit=$('dep');
+ if(!total)return;
+ draft.items.forEach((x,i)=>$('line'+i).textContent=usd(x.qty*x.rate));
+ clearTimeout(estimateTotalTimer);
+ if(!keepDisplay){total.textContent='…';deposit.textContent='';}
+ estimateTotalTimer=setTimeout(()=>{
+  if(!total.isConnected)return;
+  try{
+   const pricing=estimatePreviewTotals(draft);
+   total.textContent=usd(dollars(pricing.totalCents));
+   deposit.textContent=enabled(draft,'deposit')?t('Deposit: ')+usd(dollars(pricing.depositCents)):'';
+  }catch{
+   total.textContent=({en:'Check estimate amounts',ru:'Проверьте суммы сметы',es:'Revise los importes del presupuesto'})[lang];
+  }
+ },150);
+}
+function storeEstimate(){draft.companySnapshot ||= structuredClone(company());draft.documentLanguage ||= db.clients.find(c=>c.id===draft.clientId)?.language||company().documentLanguage;if(activeClient)draft.clientId=activeClient;if(draft.projectId&&!projects().some(p=>p.id===draft.projectId&&p.clientId===draft.clientId))draft.projectId='';if(!draft.client.trim()||!draft.project.trim()){alert(t('Enter client and project'));return false}const request=new XMLHttpRequest();
+ try{
+  request.open('PUT','/api/v1/estimates/'+encodeURIComponent(draft.id),false);
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('Content-Type','application/json');
+  request.send(JSON.stringify({revision,item:draft}));
+  if(request.status===401){location.replace('/');return false}
+  if(request.status!==200)throw Error();
+  const result=JSON.parse(request.responseText),index=db.estimates.findIndex(e=>e.id===draft.id);
+  if(index<0)db.estimates.push(result.item);else db.estimates[index]=result.item;
+  revision=result.revision;return true;
+ }catch{
+  alert(({en:'Estimate not saved. Check the amounts and reopen the latest version before retrying.',ru:'Смета не сохранена. Проверьте суммы и откройте актуальную версию перед повтором.',es:'Presupuesto sin guardar. Revise los importes y abra la versión actual antes de reintentar.'})[lang]);
+  return false;
+ }
+}
+const estimateQuotes=new WeakMap();
+function estimatePreviewTotals(d){
+ const {items,materials,markup,materialsMode,discount,charges,deposit,hiddenFields}=d;
+ const payload=JSON.stringify({items,materials,markup,materialsMode,discount,charges,deposit,hiddenFields});
+ const cached=estimateQuotes.get(d);
+ if(cached?.payload===payload)return cached.pricing;
+ const request=new XMLHttpRequest();
+ request.open('POST','/api/v1/estimates/preview-totals',false);
+ request.setRequestHeader('Content-Type','application/json');
+ request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+ request.setRequestHeader('X-FoxFix','local');
+ request.send(payload);
+ if(request.status===401)location.replace('/');
+ if(request.status!==200)throw Error('Invalid estimate totals');
+ const pricing=JSON.parse(request.responseText);
+ estimateQuotes.set(d,{payload,pricing});
+ return pricing;
+}
+function preview(d,kind){
+ let pricing;
+ if(kind==='ESTIMATE'){
+  try{pricing=estimatePreviewTotals(d)}catch{
+   alert(({en:'Could not calculate the estimate. Check the amounts and deposit.',ru:'Не удалось рассчитать смету. Проверьте суммы и предоплату.',es:'No se pudo calcular el presupuesto. Revise los importes y el anticipo.'})[lang]);return;
+  }
+ }
+$('app').innerHTML=`<div class="row noprint"><button class="secondary" onclick="render()">${t("Back")}</button><button class="desktop-print" onclick="window.print()">${t("Print / Save as PDF")}</button><button class="secondary" id="shareEstimate">${t("Share PDF")}</button><button class="secondary" id="downloadEstimate">${t("Download PDF")}</button>${kind==='INVOICE'?invoicePreviewDeleteAction(d.id):''}<span id="shareStatus" class="muted" role="status"></span></div><div class="panel"><div class="top"><div>${companyHeader(d)}</div><h2>${dt(d,kind)}</h2></div><hr><p>${dt(d,"Prepared for")}: <b>${esc(d.client)}</b><br>${esc(d.address)}</p><h2>${esc(d.project)}</h2><table><tr><th>${dt(d,"Description")}</th><th>${dt(d,"Quantity")}</th><th>${dt(d,"Rate")}</th><th>${dt(d,"Amount")}</th></tr>${d.items.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.qty)} ${esc(x.unit)}</td><td>${usd(x.rate)}</td><td>${usd(x.qty*x.rate)}</td></tr>`).join('')}${priceRows(d).map(x=>`<tr><td colspan="3">${esc(dt(d,x[0]))}</td><td>${esc(documentPrice(d,x[1]))}</td></tr>`).join('')}</table><p class="total">${dt(d,"Total")}: ${usd(pricing?dollars(pricing.totalCents):sum(d))}</p>${kind==='ESTIMATE'&&enabled(d,'deposit')?`<p class="right">${dt(d,"Deposit")} (${esc(d.deposit)}%): ${usd(dollars(pricing.depositCents))}</p>`:''}${enabled(d,'notes')&&d.notes?`<p style="white-space:pre-wrap">${esc(d.notes)}</p>`:''}${(d.terms||[]).filter(x=>x.text.trim()).map(x=>`<p style="white-space:pre-wrap">${esc(x.text)}</p>`).join('')}<p>${dt(d,"Thank you for your business!")}</p></div>`;bindPreviewPdf(d,kind,pricing)}
+Object.assign(dict,{"Share":"Поделиться","Show field":"Добавить поле","Hide field":"Убрать поле","Add charge":"Добавить расход","Add term":"Добавить условие","Charge description (English)":"Название расхода (на английском)","Term (English)":"Условие (на английском)","Remove":"Удалить","Copy text":"Копировать текст","Share unavailable":"Системное меню недоступно. Скопируйте текст или сохраните PDF через печать.","Copied":"Текст скопирован","Share as text":"Поделиться текстом"});
+const pricingFields=[['materials','Material cost ($)','number'],['markup','Material markup (%)','number'],['discount','Discount ($)','number'],['deposit','Deposit (%)','number'],['notes','Notes / scope exclusions','text']];
+function enabled(d,k){return !(d.hiddenFields||[]).includes(k)}
+const materialStatuses={__proto__:null,included:'Included',excluded:'Not included'};
+Object.assign(dict,{'Materials in estimate':'Материалы в смете','Price separately':'Отдельной строкой','Included in work price':'Включено в стоимость работ','Not included in estimate':'Не включено в смету','Hidden materials':'Материалы скрыты'});
+Object.assign(spanish,{'Materials in estimate':'Materiales en el presupuesto','Price separately':'Cobrar por separado','Included in work price':'Incluidos en el precio del trabajo','Not included in estimate':'No incluidos en el presupuesto','Hidden materials':'Materiales ocultos'});
+Object.assign(docWords.ru,{Included:'Включено','Not included':'Не включено'});
+Object.assign(docWords.es,{Included:'Incluidos','Not included':'No incluidos'});
+
+function estimateMaterialsPicker(d){
+ const mode=materialStatuses[d.materialsMode]?d.materialsMode:enabled(d,'materials')?'priced':'hidden';
+ const options=[['priced','Price separately'],['included','Included in work price'],['excluded','Not included in estimate']];
+ if(mode==='hidden')options.unshift(['hidden','Hidden materials']);
+ return `<div class="estimate-pricing-wide"><label for="estimateMaterialsMode">${t('Materials in estimate')}</label>
+  <select id="estimateMaterialsMode" onchange="setEstimateMaterialsMode(this.value)">
+   ${options.map(([value,label])=>`<option value="${value}" ${mode===value?'selected':''}>${t(label)}</option>`).join('')}
+  </select></div>`;
+}
+function setEstimateMaterialsMode(mode){
+ draft.materialsMode=mode;
+ draft.hiddenFields=(draft.hiddenFields||[]).filter(field=>field!=='materials');
+ refreshEstimatePricing();
+ $('estimateMaterialsMode').focus({preventScroll:true});
+}
+function materialsTotal(d){
+ if(d.materialsMode==='included'||d.materialsMode==='excluded'||!enabled(d,'materials'))return 0;
+ return (+d.materials||0)*(1+(enabled(d,'markup')?(+d.markup||0):0)/100);
+}
+function priceRows(d){
+ const materialStatus=materialStatuses[d.materialsMode];
+ const materials=materialStatus?[['Materials',materialStatus]]:enabled(d,'materials')?[['Materials',materialsTotal(d)]]:[];
+ return [...materials,...(d.charges||[]).map(x=>[x.name||'Additional charge',+x.amount||0]),...(enabled(d,'discount')?[['Discount',-(+d.discount||0)]]:[])];
+}
+function documentPrice(d,value){return typeof value==='number'?usd(value):dt(d,value)}
+function refreshEstimatePricing(){
+ const fields=$('estimatePricingFields');
+ const x=window.scrollX,y=window.scrollY;
+ fields.innerHTML=pricingEditor();
+ totals({keepDisplay:true});
+ window.scrollTo(x,y);
+}
+function toggleField(k){if(k==='materials')draft.materialsMode='priced';draft.hiddenFields=draft.hiddenFields||[];if(enabled(draft,k))draft.hiddenFields.push(k);else draft.hiddenFields=draft.hiddenFields.filter(x=>x!==k);refreshEstimatePricing()}
+function pricingEditor(){
+ const fields=materialStatuses[draft.materialsMode]?pricingFields.filter(([key])=>key!=='materials'&&key!=='markup'):pricingFields;
+ const visible=fields.filter(([key])=>enabled(draft,key)).map(([key,label,type])=>{
+  const inputId='estimatePricing-'+key;
+  const input=key==='notes'
+   ?`<textarea class="estimate-notes" id="${inputId}" oninput="draft.notes=this.value">${esc(draft.notes)}</textarea>`
+   :`<input id="${inputId}" type="${type}" value="${esc(draft[key])}" oninput="draft['${key}']=this.value;totals()">`;
+  return `<div${key==='notes'?' class="estimate-pricing-wide"':''}>
+   <label for="${inputId}">${t(label)}</label>
+   <div class="pricing-field">${input}${estimateTrashButton(t('Hide field')+' · '+t(label),`toggleField('${key}')`)}</div>
+  </div>`;
+ }).join('');
+ const hidden=fields.filter(([key])=>!enabled(draft,key)).map(([key,label])=>
+  `<button type="button" class="secondary" onclick="toggleField('${key}')">+ ${t(label)}</button>`).join('');
+ const charges=(draft.charges||[]).map((charge,index)=>`<div class="pricing-extra pricing-charge">
+  <input aria-label="${esc(t('Charge description (English)'))}" placeholder="${esc(t('Charge description (English)'))}"
+   value="${esc(charge.name)}" oninput="draft.charges[${index}].name=this.value">
+  <input type="number" aria-label="${esc(t('Amount'))}" step=".01" value="${esc(charge.amount)}"
+   oninput="draft.charges[${index}].amount=this.value;totals()">
+  ${estimateTrashButton(t('Remove charge'),`draft.charges.splice(${index},1);refreshEstimatePricing()`)}
+ </div>`).join('');
+ const terms=(draft.terms||[]).map((term,index)=>`<div class="pricing-extra">
+  <textarea aria-label="${esc(t('Term (English)'))}" placeholder="${esc(t('Term (English)'))}"
+   oninput="draft.terms[${index}].text=this.value">${esc(term.text)}</textarea>
+  ${estimateTrashButton(t('Remove term'),`draft.terms.splice(${index},1);refreshEstimatePricing()`)}
+ </div>`).join('');
+ return `<div class="grid estimate-pricing">${estimateMaterialsPicker(draft)}${visible}</div>
+  ${hidden?`<p class="row">${hidden}</p>`:''}${charges}${terms}
+  <p class="row">
+   <button type="button" class="secondary" onclick="(draft.charges??=[]).push({name:'',amount:0});refreshEstimatePricing()">+ ${t('Add charge')}</button>
+   <button type="button" class="secondary" onclick="(draft.terms??=[]).push({text:''});refreshEstimatePricing()">+ ${t('Add term')}</button>
+  </p>`;
+}
+function documentText(d,kind){return [company(d).name,companyLine(d),kind,'Prepared for: '+d.client,d.address,d.project,...d.items.map(x=>`${x.name}: ${x.qty} ${x.unit} × ${usd(x.rate)} = ${usd(x.qty*x.rate)}`),...priceRows(d).map(x=>x[0]+': '+documentPrice(d,x[1])),'Total: '+usd(sum(d)),...(kind==='ESTIMATE'&&enabled(d,'deposit')?[`Deposit (${d.deposit}%): ${usd(sum(d)*(+d.deposit||0)/100)}`]:[]),...(enabled(d,'notes')&&d.notes?[d.notes]:[]),...(d.terms||[]).map(x=>x.text).filter(Boolean)].join('\n')}
+Object.assign(dict,{'Share PDF':'Поделиться PDF','Download PDF':'Скачать PDF','PDF downloaded. Attach it to Mail or Messages.':'PDF скачан. Прикрепите его в Mail или Messages.','Could not create PDF.':'Не удалось создать PDF.'});
+function makePDF(d,kind,logoImage=null,pricing=null){
+ if(kind==='ESTIMATE'&&!pricing)pricing=estimatePreviewTotals(d);
+ const W=612,H=792,S=2,pages=[];let canvas,ctx,y;
+ function text(s,x,yy,size=11,bold=false,color='#172435'){ctx.font=`${bold?'bold ':''}${size}px Arial`;ctx.fillStyle=color;ctx.fillText(String(s??''),x,yy)}
+ function wrap(s,width,size=11,bold=false){ctx.font=`${bold?'bold ':''}${size}px Arial`;let out=[];for(const line of String(s??'').split('\n')){let a='';for(const word of line.split(/\s+/)){if(a&&ctx.measureText(a+' '+word).width>width){out.push(a);a=''}if(ctx.measureText(word).width>width){for(const ch of word){if(ctx.measureText(a+ch).width>width){out.push(a);a=''}a+=ch}}else a+=(a?' ':'')+word}out.push(a)}return out}
+ function line(){ctx.strokeStyle='#d3dbe5';ctx.beginPath();ctx.moveTo(42,y);ctx.lineTo(570,y);ctx.stroke();y+=12}
+ function start(){canvas=document.createElement('canvas');canvas.width=W*S;canvas.height=H*S;ctx=canvas.getContext('2d');ctx.scale(S,S);ctx.fillStyle='white';ctx.fillRect(0,0,W,H);const co=company(d);let yy=42;if(logoImage){const sc=Math.min(82/logoImage.width,44/logoImage.height);ctx.drawImage(logoImage,42,30,logoImage.width*sc,logoImage.height*sc);yy=89;}for(const l of wrap(co.name,360,16,true)){text(l,42,yy,16,true,co.color);yy+=19}for(const l of wrap(companyLine(d),360,9)){text(l,42,yy,9);yy+=12}text(dt(d,kind),420,54,12,true);y=Math.max(106,yy+8);line()}
+ function finish(){text(company(d).name,42,763,9,false,'#68798e');text(dt(d,'Page')+' '+(pages.length+1),522,763,9,false,'#68798e');pages.push(Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.94).split(',')[1]),c=>c.charCodeAt(0)))}
+ function space(h){if(y+h>735){finish();start()}}
+ function para(s,size=11,bold=false){for(const l of wrap(s,528,size,bold)){space(size+5);text(l,42,y+size,size,bold);y+=size+5}y+=6}
+ function head(){space(26);text(dt(d,'Description'),42,y+12,10,true);text(dt(d,'Quantity'),322,y+12,10,true);text(dt(d,'Rate'),418,y+12,10,true);text(dt(d,'Amount'),504,y+12,10,true);y+=22;line()}
+ function row(desc,qty,rate,amount){let columns=[wrap(desc,270),wrap(qty,90),wrap(rate,80),wrap(amount,85)];let n=Math.max(...columns.map(a=>a.length));for(let i=0;i<n;i++){if(y+16>735){finish();start();head()}columns.forEach((a,j)=>{if(a[i]!==undefined)text(a[i],[42,322,418,504][j],y+11)});y+=16}y+=4;line()}
+ start();if(d.contractMeta){para('HOME IMPROVEMENT CONTRACT',17,true);if(d.contractMeta.status==='Draft')para('DRAFT — FOR REVIEW ONLY',12,true);para(dt(d,'Prepared for')+': '+d.client,12,true);para(d.address);para(d.project,15,true);for(const [k,v] of d.contractMeta.sections){space(42);para(k,12,true);para(v||'Not specified')}finish()}else{para(dt(d,'Prepared for')+': '+d.client,12,true);para(d.address);para(d.project,17,true);head();for(const x of d.items)row(x.name,`${x.qty} ${x.unit}`,usd(x.rate),usd(x.qty*x.rate));for(const x of priceRows(d))row(dt(d,x[0]),'','',documentPrice(d,x[1]));space(65);ctx.fillStyle='#142235';ctx.fillRect(42,y,528,36);text(dt(d,d.invoiceMeta?'AMOUNT DUE':'TOTAL')+': '+usd(pricing?dollars(pricing.totalCents):sum(d)),54,y+24,17,true,'#ffffff');y+=48;if(kind==='ESTIMATE'&&enabled(d,'deposit'))para(`${dt(d,"Deposit")} (${d.deposit}%): ${usd(dollars(pricing.depositCents))}`,12,true);if(enabled(d,'notes')&&d.notes)para(d.notes);for(const x of d.terms||[])if(x.text)para(x.text);para(dt(d,'Thank you for your business!'));finish();}
+ const enc=new TextEncoder(),parts=[],offsets=[0];let pos=0;function add(x){if(typeof x==='string')x=enc.encode(x);parts.push(x);pos+=x.length}function obj(n,body,bytes){offsets[n]=pos;add(n+' 0 obj\n'+body);if(bytes){add('\nstream\n');add(bytes);add('\nendstream')}add('\nendobj\n')}
+ add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] >>`);pages.forEach((jpg,i)=>{const n=3+i*3;obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${n+1} 0 R >> >> /Contents ${n+2} 0 R >>`);obj(n+1,`<< /Type /XObject /Subtype /Image /Width ${W*S} /Height ${H*S} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`,jpg);const c=enc.encode('q 612 0 0 792 0 0 cm /Im0 Do Q');obj(n+2,`<< /Length ${c.length} >>`,c)});const xref=pos;add(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);for(let i=1;i<offsets.length;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');add(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);return new File(parts,`${kind==='CHANGE ORDER'?'Change-Order':kind==='CONTRACT'?'Contract':kind==='ESTIMATE'?'Estimate':'Invoice'}-${String(d.client||'Client').replace(/[^\p{L}\p{N}-]+/gu,'-')}-${String(d.id||'draft').replace(/[^a-zA-Z0-9-]/g,'')}.pdf`,{type:'application/pdf'})
+}
+function downloadPDF(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+async function pdfAction(d,kind,pricing=null,reportError=true){try{let image=null;const logo=company(d).logo;if(logo){image=new Image();image.src=logo;await image.decode()}return makePDF(d,kind,image,pricing)}catch(e){console.error(e);if(reportError)alert(t('Could not create PDF.'));return null}}
+function bindPreviewPdf(documentData,kind,pricing=null){
+ const share=$('shareEstimate'), download=$('downloadEstimate'), status=$('shareStatus');
+ const messages={
+  en:['Preparing PDF…','Could not create the PDF. Reopen the preview to try again.','Sharing did not open. Use Download PDF and attach the file.'],
+  es:['Preparando PDF…','No se pudo crear el PDF. Vuelva a abrir la vista previa para intentarlo de nuevo.','No se abrió la hoja de compartir. Descargue el PDF y adjunte el archivo.'],
+  ru:['Подготавливаем PDF…','Не удалось создать PDF. Откройте предпросмотр заново.','Меню отправки не открылось. Скачайте PDF и прикрепите файл.']
+ }[lang];
+ status.setAttribute('role','status');
+ share.disabled=download.disabled=true;
+ status.textContent=messages[0];
+ setTimeout(async()=>{
+  if(!download.isConnected)return;
+  const file=await pdfAction(documentData,kind,pricing,false);
+  if(!download.isConnected)return;
+  if(!file){
+   status.textContent=messages[1];
+   return;
+  }
+  status.textContent='';
+  download.disabled=share.disabled=false;
+  download.onclick=()=>downloadPDF(file);
+  share.onclick=async()=>{
+   status.textContent='';
+   const payload={files:[file]};
+   try{
+    if(navigator.share&&navigator.canShare?.(payload)){
+     share.disabled=true;
+     await navigator.share(payload);
+     return;
+    }
+    downloadPDF(file);
+    status.textContent=t('PDF downloaded. Attach it to Mail or Messages.');
+   }catch(error){
+    if(error.name!=='AbortError')status.textContent=messages[2];
+   }finally{
+    share.disabled=false;
+   }
+  };
+ },0);
+}
+async function shareDocument(d,kind,pricing=null){const file=await pdfAction(d,kind,pricing);if(!file)return;try{if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}downloadPDF(file);const status=$('shareStatus');if(status)status.textContent=t('PDF downloaded. Attach it to Mail or Messages.')}
+
+Object.assign(dict,{'New invoice':'Новый счёт','Invoice editor':'Редактор счёта','Invoice number':'Номер счёта','Linked estimate':'Связанная смета','Standalone':'Без сметы','Payment type':'Тип платежа','Deposit':'Предоплата','Progress Payment':'Промежуточный платёж','Final Payment':'Финальный платёж','Full Payment':'Полная оплата','Custom Amount':'Произвольная сумма','Issue date':'Дата выставления','Due date':'Срок оплаты','Amount due':'К оплате','Estimate total':'Сумма сметы','Available to invoice on this estimate':'Доступно к выставлению по этой смете','Project total':'Стоимость проекта','Received':'Получено','Outstanding':'Остаток по проекту','Not yet invoiced':'Ещё не выставлено','Save invoice':'Сохранить счёт','Record payment':'Добавить оплату','Payment history':'История оплат','Payment method':'Способ оплаты','Partially Paid':'Частично оплачен','Overdue':'Просрочен','Payment amount':'Сумма платежа','Payment date':'Дата платежа','Invalid amount or date':'Некорректная сумма или дата','Amount exceeds available project balance':'Сумма превышает доступный остаток по проекту','Amount cannot be less than received payments':'Сумма не может быть меньше полученных платежей','Legacy invoice':'Старый счёт','Payment instructions (English)':'Инструкции по оплате (английский)','Choose client':'Выбрать клиента','Mark sent':'Отметить отправленным','No payments yet':'Платежей пока нет','Remaining balance':'Остаток по счёту','Invoice description (English)':'Описание счёта (английский)','Previous payments':'Предыдущие платежи','Cash':'Наличные','Check':'Чек','Credit Card':'Карта','Other':'Другое'});
+let invoiceDraft=null, editingInvoiceBase=null;
+const cents=v=>Math.round(Number(v)*100), dollars=v=>v/100, today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+function invoiceAmount(d){return d.schema===2?cents(d.amount):cents(sum(d))}
+function paymentList(d){return d.schema===2?(d.payments||[]):d.status==='Paid'?[{amount:dollars(invoiceAmount(d)),date:'',method:'Legacy'}]:[]}
+let dashboardMonthKey;
+function dashboardCashChart() {
+ const copy={
+  en:{title:'Cash flow',period:'Last six months through today',received:'Payments received',spent:'Recorded expenses',net:'Receipts less expenses',undated:'Entries without a date are excluded.'},
+  es:{title:'Flujo de caja',period:'Últimos seis meses hasta hoy',received:'Pagos recibidos',spent:'Gastos registrados',net:'Cobros menos gastos',undated:'Se excluyen los registros sin fecha.'},
+  ru:{title:'Движение денег',period:'Последние шесть месяцев по сегодня',received:'Поступления',spent:'Учтённые расходы',net:'Поступления минус расходы',undated:'Записи без даты в график не входят.'}
+ }[lang];
+ const now=new Date();
+ const asOf=today();
+ const shortMonth=new Intl.DateTimeFormat(lang,{month:'short'});
+ const fullMonth=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric'});
+ const axisMoney=new Intl.NumberFormat('en-US',{notation:'compact',style:'currency',currency:'USD'});
+ const months=new Map();
+ for(let offset=5;offset>=0;offset--){
+  const date=new Date(now.getFullYear(),now.getMonth()-offset,1);
+  const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+  months.set(key,{key,label:shortMonth.format(date),fullLabel:fullMonth.format(date),received:0,spent:0});
+ }
+ let hasUndated=false;
+ function record(entry,series) {
+  if(typeof entry.date!=='string' || !entry.date){hasUndated=true;return;}
+  const month=months.get(entry.date.slice(0,7));
+  const amount=cents(entry.amount);
+  if(month && entry.date<=asOf && Number.isSafeInteger(amount) && amount>0)month[series]+=amount;
+ }
+ for(const invoice of db.invoices){
+  for(const payment of paymentList(invoice))if(!payment.voidedAt)record(payment,'received');
+ }
+ for(const client of db.clients){
+  for(const expense of client.expenses||[])record(expense,'spent');
+ }
+
+ const values=[...months.values()];
+ const selected=months.get(dashboardMonthKey)||values.at(-1);
+ const max=Math.max(100,...values.map(({received,spent})=>Math.max(received,spent)));
+ const magnitude=10**Math.floor(Math.log10(max/4));
+ const step=Math.ceil(max/4/magnitude)*magnitude;
+ const ceiling=step*4;
+ const points=series=>values.map((month,i)=>[(i+.5)*100/values.length,100-month[series]*100/ceiling]);
+ const receivedPoints=points('received');
+ const spentPoints=points('spent');
+ const wire=points=>points.map(point=>point.join(',')).join(' ');
+ const dots=points=>points.map(([x,y])=>`<span style="left:${x}%;top:${y}%"></span>`).join('');
+ const amount=(month,key)=>usd(dollars(month[key]));
+ const difference=month=>usd(dollars(month.received-month.spent));
+ return `<section class="panel dashboard-cash" aria-labelledby="dashboard-cash-title">
+  <h2 id="dashboard-cash-title">${copy.title}</h2>
+  <p class="muted">${copy.period}</p>
+  <div class="dashboard-cash-legend">
+   <span class="cash-received">${copy.received}</span><span class="cash-spent">${copy.spent}</span>
+  </div>
+  <div class="dashboard-cash-chart">
+   <div class="dashboard-cash-scale" aria-hidden="true">${[4,3,2,1,0].map(n=>`<span>${esc(axisMoney.format(dollars(step*n)))}</span>`).join('')}</div>
+   <div class="dashboard-cash-plot" aria-hidden="true" style="--cash-selected:${receivedPoints[values.indexOf(selected)][0]}%">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+     <polyline class="cash-received" points="${wire(receivedPoints)}" vector-effect="non-scaling-stroke"></polyline>
+     <polyline class="cash-spent" points="${wire(spentPoints)}" vector-effect="non-scaling-stroke"></polyline>
+    </svg>
+    <div class="dashboard-cash-points cash-received">${dots(receivedPoints)}</div>
+    <div class="dashboard-cash-points cash-spent">${dots(spentPoints)}</div>
+   </div>
+   <div class="dashboard-cash-months">${values.map((month,i)=>`<button type="button" class="secondary"
+    aria-pressed="${month===selected}" aria-label="${esc(month.fullLabel)}"
+    data-month="${month.key}" data-label="${esc(month.fullLabel)}" data-x="${receivedPoints[i][0]}"
+    data-received="${esc(amount(month,'received'))}" data-spent="${esc(amount(month,'spent'))}"
+    data-net="${esc(difference(month))}" onclick="selectDashboardMonth(this)">${esc(month.label)}</button>`).join('')}</div>
+  </div>
+  <div class="dashboard-cash-summary" aria-live="polite">
+   <h3 data-summary-month>${esc(selected.fullLabel)}</h3>
+   <dl>
+    <div><dt>${copy.received}</dt><dd data-summary-received>${esc(amount(selected,'received'))}</dd></div>
+    <div><dt>${copy.spent}</dt><dd data-summary-spent>${esc(amount(selected,'spent'))}</dd></div>
+    <div><dt>${copy.net}</dt><dd data-summary-net>${esc(difference(selected))}</dd></div>
+   </dl>
+  </div>
+  ${hasUndated?`<p class="muted dashboard-cash-note">${copy.undated}</p>`:''}
+ </section>`;
+}
+function selectDashboardMonth(button) {
+ const chart=button.closest('.dashboard-cash');
+ const {month,label,x,received,spent,net}=button.dataset;
+ dashboardMonthKey=month;
+ chart.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed','false');
+ button.setAttribute('aria-pressed','true');
+ chart.querySelector('.dashboard-cash-plot').style.setProperty('--cash-selected',x+'%');
+ chart.querySelector('[data-summary-month]').textContent=label;
+ chart.querySelector('[data-summary-received]').textContent=received;
+ chart.querySelector('[data-summary-spent]').textContent=spent;
+ chart.querySelector('[data-summary-net]').textContent=net;
+}
+function received(d){return paymentList(d).reduce((s,p)=>s+(p.voidedAt?0:cents(p.amount)),0)}
+function invStatus(d){const p=received(d),a=invoiceAmount(d);if(a>0&&p>=a)return 'Paid';if(p>0)return 'Partially Paid';if(d.schema===2&&d.status!=='Draft'&&d.due&&d.due<today())return 'Overdue';if(d.schema===2&&['Paid','Partially Paid'].includes(d.status))return 'Unpaid';return d.status||'Unpaid'}
+function projectStats(estimateId,exclude){const e=db.estimates.find(x=>x.id===estimateId);const list=db.invoices.filter(x=>x.estimateId!=null&&String(x.estimateId)===String(estimateId)&&x.id!==exclude);const total=e?estimatePreviewTotals(e).totalCents:0;const billed=list.reduce((s,x)=>s+invoiceAmount(x),0),paid=list.reduce((s,x)=>s+received(x),0);return {total,billed,paid,available:Math.max(0,total-billed)}}
+function nextInvoiceNumber(){let n=Math.max(1,Number(db.nextInvoiceSequence)||1,...db.invoices.map(x=>/^INV-\d+$/.test(x.number||'')?Number(x.number.slice(4))+1:1));return 'INV-'+String(n).padStart(4,'0')}
+function makeInvoice(){if(!storeEstimate())return;newInvoice(draft.id)}
+function invoiceEstimateAllowed(estimate,project){
+ if(!project)return !activeClient||belongs(estimate,activeClient);
+ if(!belongs(estimate,project.clientId))return false;
+ if(estimate.projectId)return estimate.projectId===project.id;
+ return !db.invoices.some(invoice=>invoice.estimateId!=null&&String(invoice.estimateId)===String(estimate.id)&&
+  invoice.projectId&&invoice.projectId!==project.id);
+}
+function newInvoice(eid=''){
+ editingInvoiceBase=null;
+ const project=projects().find(row=>row.id===activeProject);
+ const client=db.clients.find(row=>row.id===(project?.clientId||activeClient));
+ invoiceDraft={schema:2,id:crypto.randomUUID(),number:nextInvoiceNumber(),estimateId:'',
+  clientId:client?.id||'',client:client?.name||'',address:project?.address||client?.address||'',
+  projectId:project?.id||'',project:project?.name||'',documentLanguage:client?.language||company().documentLanguage,
+  type:'Custom Amount',amount:0,issue:today(),due:today(),status:'Draft',instructions:'Due upon receipt.',description:'',payments:[]};
+ if(eid&&!linkInvoice(eid,false))return;
+ go('InvoiceEditor');
+}
+function linkInvoice(eid,draw=true){
+ const d=invoiceDraft;
+ const project=projects().find(row=>row.id===activeProject);
+ const estimate=eid!==''&&db.estimates.find(row=>String(row.id)===String(eid));
+ if(eid!==''&&(!estimate||!invoiceEstimateAllowed(estimate,project))){
+  alert(t('Choose an estimate for this project.'));
+  if(draw)invoiceEditor();
+  return false;
+ }
+ if(estimate){
+  const client=clientFor(estimate);
+  Object.assign(d,{estimateId:estimate.id,projectId:project?.id||estimate.projectId||'',
+   clientId:client?.id||'',client:estimate.client,
+   address:project?.address||estimate.address,project:project?.name||estimate.project,
+   documentLanguage:client?.language||company().documentLanguage});
+  setPaymentType('Deposit',false);
+ }else if(d.estimateId!==''){
+  const client=db.clients.find(row=>row.id===(project?.clientId||activeClient));
+  Object.assign(d,{estimateId:'',projectId:project?.id||'',project:project?.name||'',
+   clientId:client?.id||'',client:client?.name||'',address:project?.address||client?.address||'',
+   documentLanguage:client?.language||company().documentLanguage,
+   amount:0,description:'',type:'Custom Amount'});
+ }
+ if(draw)invoiceEditor();
+ return true;
+}
+Object.assign(dict,{'Choose an estimate for this project.':'Выберите смету для этого проекта.'});
+Object.assign(spanish,{'Choose an estimate for this project.':'Seleccione un presupuesto para este proyecto.'});
+function setPaymentType(type,draw=true){let d=invoiceDraft;d.type=type;const e=db.estimates.find(x=>x.id===d.estimateId);if(e){const s=projectStats(e.id,d.id);if(type==='Deposit')d.amount=dollars(Math.min(s.available,estimatePreviewTotals(e).depositCents));if(['Final Payment','Full Payment'].includes(type))d.amount=dollars(s.available)}d.description=type==='Custom Amount'?'':type;if(draw)invoiceEditor()}
+function invoiceEditorDraft(invoice){
+ const d=structuredClone(invoice);
+ if(d.schema===2)return d;
+ return {...d,schema:2,number:d.number||nextInvoiceNumber(),estimateId:d.estimateId??'',
+  type:d.type||'Full Payment',amount:dollars(invoiceAmount(d)),issue:d.issue||'',due:d.due||'',
+  status:d.status==='Paid'?'Sent':d.status,description:d.description??'Original invoice',
+  instructions:d.instructions??d.notes??'',payments:paymentList(d),clientId:d.clientId??clientFor(d)?.id??''};
+}
+function editInvoice(i){
+ const d=db.invoices.find(x=>x.id===i);if(!d)return;
+ editingInvoiceBase=d.schema===2?structuredClone(d):null;
+ invoiceDraft=invoiceEditorDraft(d);go('InvoiceEditor');
+}
+function invField(k,label,type='text',disabled=false){return `<div><label>${t(label)}</label><input ${disabled?'disabled':''} type="${type}" ${type==='number'?'min="0" step=".01"':''} value="${esc(invoiceDraft[k])}" oninput="invoiceDraft['${k}']=this.value;refreshInvoiceTotals()"></div>`}
+function invoiceEditor(){
+ const d=invoiceDraft;
+ const savedInvoice=db.invoices.find(invoice=>invoice.id===d.id);
+ const locked=d.payments.length>0||savedInvoice?.schema===2;
+ const scope=projects().find(row=>row.id===activeProject);
+ const estimates=db.estimates.filter(estimate=>estimate.id===d.estimateId||invoiceEstimateAllowed(estimate,scope));
+ $('app').innerHTML=`<div class="top"><h1>${t('Invoice editor')}</h1><button class="secondary" onclick="returnClient('Invoices')">${t('Back')}</button></div><div class="panel document-editor-panel"><label>${t('Linked estimate')}</label><select ${locked||d.changeOrderId?'disabled':''} onchange="linkInvoice(this.value)"><option value="">${t('Standalone')}</option>${estimates.map(e=>`<option value="${esc(e.id)}" ${d.estimateId===e.id?'selected':''}>${esc(e.client+' — '+e.project)} (${usd(sum(e))})</option>`).join('')}</select>${!d.estimateId&&!d.changeOrderId?`<label>${t('Choose client')}</label><select onchange="const c=db.clients.find(x=>x.id===this.value);if(c){invoiceDraft.clientId=c.id;invoiceDraft.client=c.name;invoiceDraft.address=c.address;invoiceDraft.documentLanguage=c.language||company().documentLanguage;invoiceEditor()}"><option value="">${t('Select client')}</option>${db.clients.filter(c=>!activeClient||c.id===activeClient).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>`:''}<div class="grid">${d.changeOrderId?`<p>${t('Linked change order')}: ${esc(changeOrderById(d.changeOrderId)?.order.number||'')}</p>`:''}${invField('client','Client name','text',!!(d.estimateId||d.changeOrderId))}${invField('address','Property address','text',!!(d.estimateId||d.changeOrderId))}${invField('project','Project name','text',!!(d.projectId||d.estimateId||d.changeOrderId))}${invField('number','Invoice number','text',true)}${invField('issue','Issue date','date')}${invField('due','Due date','date')}</div></div><div class="panel document-editor-panel"><label>${t('Payment type')}</label><select onchange="setPaymentType(this.value)">${['Deposit','Progress Payment','Final Payment','Full Payment','Custom Amount'].map(x=>`<option ${d.type===x?'selected':''} value="${x}">${t(x)}</option>`).join('')}</select><div class="grid">${invField('amount','Amount','number')}${invField('description','Invoice description (English)')}</div><label>${t('Payment instructions (English)')}</label><textarea oninput="invoiceDraft.instructions=this.value">${esc(d.instructions)}</textarea><label>${t('Status')}</label><select id="invoiceEditorStatus" onchange="invoiceDraft.status=this.value">${['Draft','Unpaid','Sent'].map(x=>`<option ${d.status===x?'selected':''} value="${x}">${t(x)}</option>`).join('')}</select><div id="invoiceTotals"></div><div class="form-actions"><button onclick="storeInvoice()">${t('Save invoice')}</button><button class="secondary" onclick="if(validateInvoice())invoicePreview(invoiceDraft,true)">${t('Preview / PDF')}</button>${savedInvoice?deleteButton('invoice',savedInvoice.id):''}</div></div>`;refreshInvoiceTotals()}
+function invoiceSummary(d){
+ const projectId=projectOf(d);
+ const project=projects().find(p=>p.id===projectId && belongs(d,p.clientId));
+ if(project){
+  const docs=projectDocs(project);
+  const totals=projectNumbers(project,docs);
+  const current=docs.ins.find(invoice=>invoice.id===d.id);
+  return {label:'Project total',total:totals.budget,paid:totals.paid,
+          previousPaid:totals.paid-(current?received(current):0)};
+ }
+ if(!d.estimateId || !db.estimates.some(e=>e.id===d.estimateId))return null;
+ const estimate=projectStats(d.estimateId);
+ const current=db.invoices.find(invoice=>invoice.id===d.id && invoice.estimateId===d.estimateId);
+ return {label:'Estimate total',total:estimate.total,paid:estimate.paid,
+         previousPaid:estimate.paid-(current?received(current):0)};
+}
+function refreshInvoiceTotals(){
+ const el=$('invoiceTotals');if(!el)return;
+ const d=invoiceDraft,s=invoiceSummary(d);
+ const limit=d.estimateId?projectStats(d.estimateId,d.id):null;
+ el.innerHTML=`${s?`<p>${t(s.label)}: ${usd(dollars(s.total))} · ${t('Previous payments')}: ${usd(dollars(s.previousPaid))}</p>`:''}
+  ${limit?`<p>${t('Available to invoice on this estimate')}: ${usd(dollars(limit.available))}</p>`:''}
+  <p class="total">${t('Amount due')}: ${usd(dollars(invoiceAmount(d)-received(d)))}</p>`;
+}
+function reconcileInvoiceEditor(state){
+ const live=state.data?.invoices.find(i=>i.id===editingInvoiceBase.id);
+ if(!live)return false;
+ const confirmedPayment=editingInvoiceBase.status==='Draft'&&live.status==='Sent'&&
+  live.payments?.length>(editingInvoiceBase.payments?.length||0);
+ const comparable=({payments,...rest})=>JSON.stringify({...rest,status:confirmedPayment?'Sent':rest.status});
+ if(comparable(live)!==comparable(editingInvoiceBase))return false;
+ if(confirmedPayment){
+  if(invoiceDraft.status!=='Draft'&&invoiceDraft.status!=='Sent')return false;
+  invoiceDraft.status='Sent';
+  const select=$('invoiceEditorStatus');if(select)select.value='Sent';
+ }
+ editingInvoiceBase=structuredClone(live);
+ db=state.data;revision=state.revision;
+ invoiceDraft.payments=structuredClone(live.payments||[]);
+ refreshInvoiceTotals();
+ return true;
+}
+function validateInvoice(){const d=invoiceDraft,a=invoiceAmount(d);if(!d.client.trim()||!d.project.trim()){alert(t('Enter client and project'));return false}if(!Number.isSafeInteger(a)||a<=0||!d.issue||!d.due||d.due<d.issue){alert(t('Invalid amount or date'));return false}if(a<received(d)){alert(t('Amount cannot be less than received payments'));return false}if(d.changeOrderId){const x=changeOrderById(d.changeOrderId);if(!x||x.p.id!==d.projectId||x.p.clientId!==d.clientId||d.estimateId||a>changeOrderAvailable(d.changeOrderId,d.id)){alert(t('Amount exceeds available project balance'));return false}}if(d.estimateId&&a>projectStats(d.estimateId,d.id).available){alert(t('Amount exceeds available project balance'));return false}return true}
+let pendingNewInvoice=null;
+function issueNewInvoice(d) {
+  const source=d.changeOrderId?
+    '/projects/'+encodeURIComponent(d.projectId)+'/change-orders/'+encodeURIComponent(d.changeOrderId):
+    d.estimateId?(d.projectId?'/projects/'+encodeURIComponent(d.projectId):'')+
+      '/estimates/'+encodeURIComponent(d.estimateId):'';
+  const fields={revision,amountCents:invoiceAmount(d),issue:d.issue,due:d.due,type:d.type,
+    status:d.status,description:d.description||'',instructions:d.instructions||'',documentLanguage:d.documentLanguage};
+  if(!source)Object.assign(fields,{client:d.client,project:d.project,address:d.address||'',clientId:d.clientId??'',projectId:d.projectId??''});
+  let attempt=pendingNewInvoice?.id===d.id?pendingNewInvoice:
+    {id:d.id,source,fields};
+  const request=new XMLHttpRequest();
+  try {
+    if(attempt.source!==source || JSON.stringify(attempt.fields)!==JSON.stringify(fields)){
+      const state=api('GET');
+      if(state.data?.invoices.some(invoice=>invoice.id===d.id)){
+        db=state.data;revision=state.revision;pendingNewInvoice=null;returnClient('Invoices');return;
+      }
+      attempt={id:d.id,source,fields};
+    }
+    pendingNewInvoice=attempt;
+    request.open('PUT','/api/v1'+attempt.source+'/invoices/'+encodeURIComponent(attempt.id),false);
+    request.setRequestHeader('Content-Type','application/json');
+    request.setRequestHeader('X-FoxFix','local');
+    request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+    request.send(JSON.stringify(attempt.fields));
+    if(request.status===401){location.replace('/');return;}
+    if(request.status===409||request.status===422){
+      pendingNewInvoice=null;
+      const state=api('GET');db=state.data;revision=state.revision;
+    }
+    if(request.status!==201)throw Error(String(request.status));
+    const state=api('GET');db=state.data;revision=state.revision;
+    pendingNewInvoice=null;
+    returnClient('Invoices');
+  } catch(error) {
+    alert(({en:'Invoice not confirmed. Review the invoice and try saving again.',ru:'Выставление счёта не подтверждено. Проверьте счёт и повторите сохранение.',es:'Factura sin confirmar. Revise la factura y vuelva a guardarla.'})[lang]);
+  }
+}
+function reviewInvoiceChanges(state,live){
+ const labels={client:'Client name',address:'Property address',project:'Project name',description:'Invoice description (English)',
+  instructions:'Payment instructions (English)',amount:'Amount',type:'Payment type',issue:'Issue date',due:'Due date',
+  status:'Status',documentLanguage:'Document language',clientId:'Client'};
+ const words={
+  en:['Invoice changed on another device','Review changes','Your draft','Saved version','Review the selected values before saving.'],
+  es:['Factura modificada en otro dispositivo','Revisar cambios','Su borrador','Versión guardada','Revise los valores seleccionados antes de guardar.'],
+  ru:['Счёт изменён на другом устройстве','Проверить изменения','Ваш черновик','Сохранённая версия','Проверьте выбранные значения перед сохранением.']
+ }[lang];
+ const merged=structuredClone(live),conflicts=[];
+ for(const key of Object.keys(labels)){
+  const base=editingInvoiceBase[key],local=invoiceDraft[key],saved=live[key];
+  if(local===base||local===saved)continue;
+  if(saved===base)merged[key]=local;
+  else conflicts.push(key);
+ }
+ const choices=conflicts.map(key=>`<label for="resolve-${key}">${esc(t(labels[key]))}</label><select id="resolve-${key}">
+  <option value="saved">${esc(words[3])} — ${esc(live[key]??'')}</option>
+  <option value="local">${esc(words[2])} — ${esc(invoiceDraft[key]??'')}</option></select>`).join('');
+ foxDialog(words[0],`<p>${esc(words[4])}</p>${choices}`,words[1],()=>{
+  for(const key of conflicts)if($('resolve-'+key).value==='local')merged[key]=invoiceDraft[key];
+  db=state.data;revision=state.revision;editingInvoiceBase=structuredClone(live);
+  invoiceDraft=merged;invoiceEditor();return true;
+ });
+}
+function recoverDeletedInvoice(state){
+ const words={
+  en:['Invoice deleted on another device','Keep your entries in a new draft? It will receive a new number when you save it.','Create new draft'],
+  es:['Factura eliminada en otro dispositivo','¿Conservar sus datos en un nuevo borrador? Se asignará un número nuevo al guardar.','Crear borrador'],
+  ru:['Счёт удалён на другом устройстве','Перенести введённые данные в новый черновик? При сохранении он получит новый номер.','Создать черновик']
+ }[lang];
+ foxDialog(words[0],`<p>${esc(words[1])}</p>`,words[2],()=>{
+  db=state.data;revision=state.revision;
+  invoiceDraft={...invoiceDraft,id:crypto.randomUUID(),number:nextInvoiceNumber(),status:'Draft',payments:[]};
+  editingInvoiceBase=null;
+  invoiceEditor();return true;
+ });
+}
+function saveInvoiceFields(d,changed){
+ const terms=changed.some(k=>k!=='description'&&k!=='instructions');
+ const fields={revision,description:d.description||'',instructions:d.instructions||''};
+ if(terms)Object.assign(fields,{amountCents:invoiceAmount(d),issue:d.issue,due:d.due});
+ for(const key of ['status','type','documentLanguage','client','project','address','clientId']){
+  if(changed.includes(key))fields[key]=d[key];
+ }
+ const request=new XMLHttpRequest();
+ try{
+  request.open('PATCH','/api/v1/invoices/'+encodeURIComponent(d.id)+(terms?'/terms':'/notes'),false);
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('Content-Type','application/json');
+  request.send(JSON.stringify(fields));
+  if(request.status===401){location.replace('/');return}
+  if(request.status!==200)throw Error();
+  const state=api('GET');db=state.data;revision=state.revision;
+  editingInvoiceBase=null;returnClient('Invoices');
+ }catch{
+  alert(({en:'Save not confirmed. Review the invoice and retry.',ru:'Сохранение не подтверждено. Проверьте счёт и повторите попытку.',es:'Guardado sin confirmar. Revise la factura y vuelva a intentarlo.'})[lang]);
+ }
+}
+function storeInvoice(){
+ if(editingInvoiceBase){
+  let ready=false,state;
+  try{state=api('GET');ready=reconcileInvoiceEditor(state)}catch{}
+  const live=state?.data?.invoices.find(i=>i.id===editingInvoiceBase.id);
+  if(!ready&&live){reviewInvoiceChanges(state,live);return}
+  if(state?.data && !live){recoverDeletedInvoice(state);return}
+  if(!ready){
+   alert(({en:'Could not confirm the current invoice. Reopen it before saving.',es:'No se pudo confirmar la factura actual. Vuelva a abrirla antes de guardar.',ru:'Не удалось подтвердить текущую версию счёта. Откройте его заново перед сохранением.'})[lang]);
+   return;
+  }
+ }
+ if(!validateInvoice())return;
+ if(editingInvoiceBase){
+  const changed=Object.keys(invoiceDraft).filter(k=>JSON.stringify(invoiceDraft[k])!==JSON.stringify(editingInvoiceBase[k]));
+  if(changed.length)saveInvoiceFields(invoiceDraft,changed);
+  else returnClient('Invoices');
+  return;
+ }
+ const d=structuredClone(invoiceDraft);d.companySnapshot ||= structuredClone(company());d.documentLanguage ||= db.clients.find(c=>c.id===d.clientId)?.language||company().documentLanguage;if(activeClient)d.clientId=activeClient;d.amount=dollars(invoiceAmount(d));let i=db.invoices.findIndex(x=>x.id===d.id);if(i<0)return issueNewInvoice(d);if(d.projectId&&!projects().some(p=>p.id===d.projectId&&p.clientId===d.clientId))d.projectId='';const updated={...db,invoices:db.invoices.map((row,index)=>index===i?d:row),
+ nextInvoiceSequence:Math.max(Number(db.nextInvoiceSequence)||1,Number((d.number||'').replace(/^INV-/,''))+1||1)};
+ try{revision=api('PUT',{revision,data:updated}).revision}catch(error){alert(error.message);return}
+ db=updated;editingInvoiceBase=null;returnClient('Invoices')}
+function invoicesPage(){const a=$('app');a.innerHTML=`<div class="top"><h1>${t('Invoices')}</h1><button onclick="newInvoice()">+ ${t('New invoice')}</button></div><div class="grid">${[['Amount',db.invoices.reduce((s,d)=>s+invoiceAmount(d),0)],['Received',db.invoices.reduce((s,d)=>s+received(d),0)],['Amount due',db.invoices.reduce((s,d)=>s+invoiceAmount(d)-received(d),0)]].map(([k,v])=>`<div class="panel"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`).join('')}</div><div class="panel scroll">${invoiceRecordTable(db.invoices.filter(d=>!activeClient||belongs(d,activeClient)),true)}</div>`}
+function paymentPage(i){const d=db.invoices[i];if(!d||d.schema!==2)return;const s=invoiceSummary(d);$('app').innerHTML=`<div class="top"><h1>${t('Payment history')} — ${esc(d.number)}</h1><button class="secondary" onclick="returnClient('Invoices')">${t('Back')}</button></div><div class="panel"><h3>${esc(d.client)} · ${esc(d.project)}</h3>${s?`<p>${t(s.label)}: ${usd(dollars(s.total))} · ${t('Received')}: ${usd(dollars(s.paid))} · ${t('Outstanding')}: ${usd(dollars(Math.max(0,s.total-s.paid)))}</p>`:''}<p>${t('Amount due')}: <b>${usd(dollars(invoiceAmount(d)-received(d)))}</b></p>${recordTable(['Payment date','Payment method','Amount'],paymentList(d).map((payment,index)=>({
+ values:[esc(payment.date||'—'),esc(t(payment.method)),usd(payment.amount)],
+ actions:payment.voidedAt?`<span class="muted">${t('Payment voided')}</span>`
+  :`<button type="button" class="secondary" onclick="confirmVoidPayment(${i},${index})">${t('Void payment')}</button>`
+})))}${invoiceAmount(d)>received(d)?`<div class="grid"><div><label>${t('Payment amount')}</label><input id="payAmount" type="number" min="0.01" step=".01" value="${dollars(invoiceAmount(d)-received(d))}"></div><div><label>${t('Payment date')}</label><input id="payDate" type="date" value="${today()}"></div><div><label>${t('Payment method')}</label><select id="payMethod">${['Cash','Check','Zelle','ACH','Credit Card','Other'].map(k=>`<option value="${k}">${t(k)}</option>`).join('')}</select></div></div><p><button onclick="recordPayment(${i})">${t('Record payment')}</button></p>`:''}</div>`;restorePaymentForm(d)}
+Object.assign(dict,{'Void payment':'Отменить оплату','Void payment?':'Отменить оплату?','Payment voided':'Оплата отменена','The payment will remain in history. The amount due will be recalculated.':'Запись останется в истории. Сумма к оплате будет пересчитана.'});
+Object.assign(spanish,{'Void payment':'Anular pago','Void payment?':'¿Anular el pago?','Payment voided':'Pago anulado','The payment will remain in history. The amount due will be recalculated.':'El pago quedará en el historial y se recalculará el saldo pendiente.'});
+function confirmVoidPayment(invoiceIndex,paymentIndex){
+ const invoice=db.invoices[invoiceIndex];
+ const payment=invoice?.payments?.[paymentIndex];
+ if(!payment||payment.voidedAt)return;
+ const expected=revision;
+ foxDialog('Void payment?',`<p><strong>${usd(payment.amount)}</strong> · ${esc(payment.date||'—')}</p>
+  <p>${t('The payment will remain in history. The amount due will be recalculated.')}</p>`,'Void payment',()=>{
+   const path='invoices/'+encodeURIComponent(invoice.id)+'/payments/'+paymentIndex+'/void';
+   if(!writeResource('POST',path,{},expected))return false;
+   const index=db.invoices.findIndex(row=>row.id===invoice.id);
+   if(index>=0)paymentPage(index);
+   else returnClient('Invoices');
+   return true;
+  },true);
+}
+function paymentStorageKey(invoice){
+  return JSON.stringify(['pendingPayment',ownerProfile.email,ownerProfile.companyId,invoice.id]);
+}
+function restorePaymentForm(invoice){
+  const key=paymentStorageKey(invoice);
+  const attempt=JSON.parse(sessionStorage.getItem(key));
+  if(!attempt)return;
+  if(invoice.payments?.some(p=>p.id===attempt.id)){sessionStorage.removeItem(key);return;}
+  if($('payAmount')){
+    $('payAmount').value=dollars(attempt.body.amountCents);
+    $('payDate').value=attempt.body.date;
+    $('payMethod').value=attempt.body.method;
+  }
+}
+function recordPayment(i){
+  const invoice=db.invoices[i],field=$('payAmount');
+  const amount=cents(field.value),date=$('payDate').value,method=$('payMethod').value;
+  if(!field.checkValidity()||!Number.isSafeInteger(amount)||amount<=0||amount>invoiceAmount(invoice)-received(invoice)||!date){
+    alert(t('Invalid amount or date'));return;
+  }
+  const key=paymentStorageKey(invoice);
+  const attempt=JSON.parse(sessionStorage.getItem(key))||
+    {id:crypto.randomUUID(),body:{amountCents:amount,date,method,revision}};
+  if(attempt.body.amountCents!==amount||attempt.body.date!==date||attempt.body.method!==method){
+    restorePaymentForm(invoice);
+    alert(({en:'Review the pending payment before retrying.',es:'Revise el pago pendiente antes de reintentarlo.',ru:'Проверьте данные предыдущего платежа перед повторной отправкой.'})[lang]);
+    return;
+  }
+  sessionStorage.setItem(key,JSON.stringify(attempt));
+  const request=new XMLHttpRequest();
+  try{
+    request.open('PUT','/api/v1/invoices/'+encodeURIComponent(invoice.id)+'/payments/'+attempt.id,false);
+    request.setRequestHeader('Content-Type','application/json');
+    request.setRequestHeader('X-FoxFix','local');
+    request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+    request.send(JSON.stringify(attempt.body));
+    if(request.status===401){location.replace('/');return;}
+    if(request.status===409||request.status===422)sessionStorage.removeItem(key);
+    if(request.status!==200)throw Error(String(request.status));
+    const state=api('GET');
+    db=state.data;revision=state.revision;
+    sessionStorage.removeItem(key);
+    const index=db.invoices.findIndex(d=>d.id===invoice.id);
+    if(index>=0)paymentPage(index);else go('Invoices');
+  }catch(error){
+    const messages={en:'Payment not confirmed. Refresh the page and check the balance before retrying.',
+      es:'Pago sin confirmar. Actualice la página y revise el saldo antes de reintentarlo.',
+      ru:'Платёж не подтверждён. Обновите страницу и проверьте остаток перед повтором.'};
+    alert(messages[lang]+' ('+(request.status||'network')+')');
+  }
+}
+function invoicePDFData(d,s=invoiceSummary(d)){const a=invoiceAmount(d),p=received(d);return {companySnapshot:d.companySnapshot,documentLanguage:d.documentLanguage,id:d.number||d.id,client:d.client,address:d.address,project:d.project,items:[{name:d.description||d.type||'Payment',qty:1,unit:'payment',rate:dollars(a)},...(p?[{name:dt(d,'Payments received on this invoice'),qty:1,unit:'payment',rate:-dollars(p)}]:[])],hiddenFields:['materials','markup','discount','deposit'],notes:[`${dt(d,"Invoice")}: ${d.number||d.id}`,`${dt(d,"Issue date")}: ${d.issue||''}`,`${dt(d,"Due date")}: ${d.due||''}`,s?`${dt(d,s.label)}: ${usd(dollars(s.total))}\n${dt(d,"Previous payments on other invoices")}: ${usd(dollars(s.previousPaid))}`:'',d.instructions||''].filter(Boolean).join('\n'),terms:[],charges:[],invoiceMeta:true}}
+function previewInvoiceSummary(d,editing){
+ const pid=projectOf(d);
+ if(!pid||!projects().some(p=>p.id===pid&&belongs(d,p.clientId)))return {invoice:d,summary:invoiceSummary(d)};
+ const originalRevision=revision;
+ const totals=loadProjectFinancials(pid);
+ if(!totals)return null;
+ const stored=db.invoices.find(invoice=>invoice.id===d.id);
+ if((editing && revision!==originalRevision)||(!editing && !stored))return null;
+ const invoice=editing?d:stored;
+ if(projectOf(invoice)!==pid)return null;
+ return {invoice,summary:{label:'Project total',total:totals.budgetCents,paid:totals.receivedCents,
+  previousPaid:totals.receivedCents-(stored?received(stored):0)}};
+}
+function invoicePreview(d,editing=false){if(d.schema!==2){preview(d,'INVOICE');return}let previewData;
+ try{previewData=previewInvoiceSummary(d,editing)}catch{previewData=null}
+ if(!previewData){alert(({en:'Reopen the invoice to refresh its financial summary.',ru:'Откройте счёт заново, чтобы обновить финансовую сводку.',es:'Vuelva a abrir la factura para actualizar su resumen financiero.'})[lang]);return}
+ d=previewData.invoice;const s=previewData.summary,a=invoiceAmount(d),p=received(d);const pd=invoicePDFData(d,s);$('app').innerHTML=`<div class="row noprint"><button class="secondary" onclick="${editing?'invoiceEditor()':'returnClient(\'Invoices\')'}">${t('Back')}</button><button class="desktop-print" onclick="window.print()">${t('Print / Save as PDF')}</button><button id="shareEstimate">${t('Share PDF')}</button><button id="downloadEstimate">${t('Download PDF')}</button>${invoicePreviewDeleteAction(d.id)}<span id="shareStatus"></span></div><div class="panel"><div class="top"><div>${companyHeader(d)}</div><div><h2>${dt(d,"INVOICE")}</h2><p>${esc(d.number)}<br>${dt(d,"Issued")}: ${esc(d.issue)}<br>${dt(d,"Due")}: ${esc(d.due)}</p></div></div><hr><p>${dt(d,"Bill to")}: <b>${esc(d.client)}</b><br>${esc(d.address)}</p><h2>${esc(d.project)}</h2>${s?`<p>${dt(d,s.label)}: ${usd(dollars(s.total))}<br>${dt(d,"Previous payments on other invoices")}: ${usd(dollars(s.previousPaid))}</p>`:''}<table><tr><th>${dt(d,"Description")}</th><th>${dt(d,"Amount")}</th></tr><tr><td>${esc(d.description||d.type)}</td><td>${usd(dollars(a))}</td></tr><tr><td>${dt(d,"Payments received on this invoice")}</td><td>${usd(dollars(p))}</td></tr></table><p class="total">${dt(d,"AMOUNT DUE")}: ${usd(dollars(a-p))}</p><p style="white-space:pre-wrap">${esc(d.instructions)}</p><p>${dt(d,"Thank you for your business!")}</p></div>`;bindPreviewPdf(pd,'INVOICE')}
+
+
+Object.assign(dict,{'Open client':'Открыть карточку','General information':'Основная информация','Back to clients':'К списку клиентов','Accepted estimates':'Принятые сметы','All active quotes':'Все действующие сметы','Actual material expenses':'Фактические расходы на материалы','Received payments':'Получено от клиента','Remaining on accepted estimates':'Остаток по принятым сметам','Received less materials':'Получено за вычетом материалов','Material expense log':'Учёт расходов на материалы','Add expense':'Добавить расход','Expense description':'Описание расхода','Date':'Дата','No records':'Нет записей','Not yet accepted':'Не принятые сметы не считаются задолженностью.','Financial note':'Получено за вычетом материалов — не чистая прибыль: труд, накладные расходы и налоги не вычтены.','Unlinked payments':'Платежи без привязки к смете','Estimate balance':'Остаток по смете','Remove expense?':'Удалить расход?','Invalid expense':'Проверьте дату и сумму расхода','Edit information':'Редактировать данные','Unassigned documents':'Документы без клиента','Client documents':'Документы клиента','Billed':'Выставлено','Quoted estimates':'Сумма смет','Estimated material costs':'Плановые затраты на материалы','Save expense':'Сохранить расход'});
+let activeClient=null,clientTab='General information';
+function clientFor(d){if(d.clientId)return db.clients.find(c=>c.id===d.clientId);if(d.estimateId){const e=db.estimates.find(x=>x.id===d.estimateId);if(e)return clientFor(e)}const matches=db.clients.filter(c=>c.name.trim().toLowerCase()===String(d.client||'').trim().toLowerCase());const exact=matches.filter(c=>String(c.address||'').trim().toLowerCase()===String(d.address||'').trim().toLowerCase());return exact.length===1?exact[0]:matches.length===1?matches[0]:null}
+function belongs(d,cid){return clientFor(d)?.id===cid}
+
+function openClientAt(i){const c=db.clients[i];if(!c)return;activeClient=c.id;clientTab='General information';go('ClientCard');window.scrollTo(0,0)}
+function returnClient(tab){if(activeProject&&projects().some(p=>p.id===activeProject)){projectTab=tab;go('ProjectCard');return;}if(activeClient&&db.clients.some(c=>c.id===activeClient)){clientTab=tab;go('ClientCard');window.scrollTo(0,0)}else go(tab)}
+const expenseCategories = {
+ materials:'Materials', labor:'Labor / helpers', subcontractors:'Subcontractors',
+ rental:'Equipment rental', disposal:'Disposal', delivery:'Delivery', permits:'Permits',
+ transport:'Transport', other:'Other'
+};
+Object.assign(dict, {
+ 'Materials':'Материалы','Description (optional)':'Описание (необязательно)','Remaining contract amount':'Остаток по договору','Unpaid issued invoices':'Долг по выставленным счетам',
+ 'Remaining to invoice':'Осталось выставить','Expenses':'Расходы','Category':'Категория','Labor / helpers':'Рабочие и помощники',
+ 'Subcontractors':'Субподрядчики','Equipment rental':'Аренда оборудования','Disposal':'Утилизация',
+ 'Delivery':'Доставка','Permits':'Разрешения','Transport':'Транспорт','Other':'Прочее',
+ 'Edit expense':'Изменить расход','Actual expenses':'Фактические расходы',
+ 'Receipts less expenses':'Поступления за вычетом расходов',
+ 'Budget less recorded expenses':'Бюджет за вычетом учтённых расходов',
+ 'Only recorded expenses are included.':'В расчёт входят только внесённые расходы.'
+});
+Object.assign(spanish, {
+ 'Materials':'Materiales','Description (optional)':'Descripción (opcional)','Remaining contract amount':'Saldo pendiente del contrato','Unpaid issued invoices':'Saldo de facturas emitidas',
+ 'Remaining to invoice':'Pendiente de facturar','Expenses':'Gastos','Category':'Categoría','Labor / helpers':'Mano de obra y ayudantes',
+ 'Subcontractors':'Subcontratistas','Equipment rental':'Alquiler de equipo','Disposal':'Eliminación de residuos',
+ 'Delivery':'Entrega','Permits':'Permisos','Transport':'Transporte','Other':'Otros',
+ 'Edit expense':'Editar gasto','Actual expenses':'Gastos reales',
+ 'Receipts less expenses':'Cobros menos gastos','Budget less recorded expenses':'Presupuesto menos gastos registrados',
+ 'Only recorded expenses are included.':'Solo se incluyen los gastos registrados.'
+});
+function expenseFields(client, expense = {}, prefix = 'expense') {
+ const options = Object.entries(expenseCategories).map(([key,label]) =>
+  `<option value="${key}" ${key===(expense.category||'materials')?'selected':''}>${t(label)}</option>`).join('');
+ return `<div class="grid expense-fields">
+  <div><label for="${prefix}Date">${t('Date')}</label><input type="date" id="${prefix}Date" data-expense-field="Date" value="${esc(expense.date??today())}"></div>
+  <div><label for="${prefix}Category">${t('Category')}</label><select id="${prefix}Category" data-expense-field="Category">${options}</select></div>
+  <div><label for="${prefix}Project">${t('Project')}</label><select id="${prefix}Project" data-expense-field="Project">${projectSelect(client.id,expense.projectId||'')}</select></div>
+  <div><label for="${prefix}Description">${t('Description (optional)')}</label><input id="${prefix}Description" data-expense-field="Description" value="${esc(expense.description??'')}"></div>
+  <div><label for="${prefix}Amount">${t('Amount')} ($)</label><input id="${prefix}Amount" data-expense-field="Amount" type="number" min=".01" step=".01" value="${esc(expense.amount??'')}"></div>
+ </div>`;
+}
+function storeExpense(client, root, old, expected=revision) {
+ const field = key => root.querySelector('[data-expense-field="'+key+'"]').value;
+ const amount = Number(field('Amount')), description = field('Description').trim(), date = field('Date');
+ if(!date || !root.querySelector('[data-expense-field="Amount"]').validity.valid ||
+    !Number.isSafeInteger(cents(amount)) || cents(amount)<=0) {
+  alert(t('Invalid expense')); return false;
+ }
+ return writeResource('PUT','expenses/'+encodeURIComponent(old?.id||crypto.randomUUID()),{
+  clientId:String(client.id),description,date,amountCents:cents(amount),category:field('Category'),projectId:field('Project')||null
+ },expected);
+}
+function addExpense(){
+ const client=db.clients.find(c=>c.id===activeClient);
+ if(storeExpense(client,$('clientTabBody'))) clientCard();
+}
+function expenseDialog(expenseId) {
+ const expected=revision;
+ const client=db.clients.find(c=>c.id===activeClient);
+ const old=client.expenses?.find(x=>x.id===expenseId);
+ if(expenseId && !old)return;
+ foxDialog(old?'Edit expense':'Add expense',expenseFields(client,old||{projectId:activeProject},'dialogExpense'),'Save changes',()=>{
+  if(!storeExpense(client,$('foxDialog'),old,expected))return false;
+  if(activeProject)projectCard();else clientCard();
+  return true;
+ });
+}
+function removeExpense(expenseId){
+ const expected=revision;
+ const client = db.clients.find(c=>c.id===activeClient);
+ const expense = client?.expenses?.find(x=>x.id===expenseId);
+ if(!expense)return;
+ const category = t(expenseCategories[expense.category||'materials']);
+ const details = [expense.date, expense.description].filter(Boolean).map(esc).join(' · ');
+ const body = `<p><strong>${esc(usd(expense.amount))} · ${esc(category)}</strong></p>${details?`<p>${details}</p>`:''}`;
+ foxDialog('Remove expense?',body,'Delete',()=>{
+  if(!writeResource('DELETE','expenses/'+encodeURIComponent(expenseId),{},expected))return false;
+  if(activeProject)projectCard();else clientCard();
+  return true;
+ },true);
+}
+function recordTable(headers, records, tableClass=''){
+ return `<div class="scroll"><table class="record-table ${tableClass}" role="table">
+  <thead role="rowgroup"><tr role="row">${headers.map(k=>`<th role="columnheader" scope="col">${t(k)}</th>`).join('')}<th role="columnheader" scope="col"></th></tr></thead>
+  <tbody role="rowgroup">${records.map(({values,actions})=>`<tr role="row">
+   ${values.map((value,index)=>`<td role="cell"><span class="record-label" aria-hidden="true">${t(headers[index])}</span><span class="record-value">${value}</span></td>`).join('')}
+   <td role="cell"><div class="record-actions">${actions}</div></td></tr>`).join('')||
+    `<tr role="row"><td role="cell" colspan="${headers.length+1}">${t('No records')}</td></tr>`}
+  </tbody></table></div>`;
+}
+function expenseTable(expenses){
+ const headers=['Date','Category','Description','Project','Amount'];
+ return recordTable(headers,expenses.map(x=>({
+  values:[esc(x.date),t(expenseCategories[x.category||'materials']),esc(x.description||'—'),
+   esc(projects().find(p=>p.id===x.projectId)?.name||t('No project')),usd(x.amount)],
+  actions:`<button class="secondary" data-id="${esc(x.id)}" onclick="expenseDialog(this.dataset.id)">${t('Edit')}</button>
+   <button class="danger delete-control" aria-label="${esc(t('Delete'))}" data-id="${esc(x.id)}" onclick="removeExpense(this.dataset.id)">${deleteControlContent(t('Delete'))}</button>`
+ })));
+}
+function estimateListTable(){
+ const headers=['Project','Client','Status','Total'];
+ return recordTable(headers,db.estimates.map((estimate,index)=>({
+  values:[esc(estimate.project),esc(estimate.client),esc(t(estimate.status)),usd(sum(estimate))],
+  actions:`<button class="secondary" onclick="edit(db.estimates[${index}].id)">${t('Open')}</button>
+    ${deleteButton('estimate',estimate.id)}`
+ })));
+}
+function estimateRecordTable(estimates, extraActions=()=>''){
+ const headers=['Project','Status','Total','Received','Estimate balance'];
+ return recordTable(headers,estimates.map(e=>{
+  const stats=projectStats(e.id);
+  return {
+   values:[esc(e.project),t(e.status),usd(sum(e)),usd(dollars(stats.paid)),usd(dollars(Math.max(0,stats.total-stats.paid)))],
+   actions:`<button onclick="edit('${esc(e.id)}')">${t('Open')}</button>
+    <button class="secondary" onclick="newInvoice('${esc(e.id)}')">${t('Create invoice')}</button>
+    <button class="secondary" data-id="${esc(e.id)}" onclick="newContract(this.dataset.id)">${t('Create contract')}</button>
+    ${deleteButton('estimate',e.id)}${extraActions(e)}`
+  };
+ }));
+}
+function invoiceRecordTable(invoices,showClient=false,extraActions=()=>''){
+ const headers=['Invoice number',...(showClient?['Client']:[]),'Project','Amount','Received','Amount due',
+  ...(showClient?['Due date']:[]),'Status'];
+ return recordTable(headers,invoices.map(invoice=>{
+  const index=db.invoices.indexOf(invoice);
+  const amount=invoiceAmount(invoice), paid=received(invoice);
+  return {
+   values:[esc(invoice.number||t('Legacy invoice')),...(showClient?[esc(invoice.client)]:[]),
+    esc(invoice.project),usd(dollars(amount)),usd(dollars(paid)),usd(dollars(amount-paid)),
+    ...(showClient?[esc(invoice.due||'—')]:[]),
+    `<span class="${invoiceStatusClass(invoice)}">${esc(t(invStatus(invoice)))}</span>`],
+   actions:`<button onclick="invoicePreview(db.invoices[${index}])">${t('View')}</button>
+    <button class="secondary" onclick="editInvoice(db.invoices[${index}].id)">${t('Edit')}</button>
+    ${invoice.schema===2?`<button class="secondary" onclick="paymentPage(${index})">${t('Payment history')}</button>`:''}
+    ${deleteButton('invoice',invoice.id)}${extraActions(invoice)}`
+  };
+ }));
+}
+function clientCard(){const c=db.clients.find(x=>x.id===activeClient);if(!c){go('Clients');return}const es=db.estimates.filter(x=>belongs(x,c.id)),ins=db.invoices.filter(x=>belongs(x,c.id)),accepted=es.filter(e=>e.status==='Accepted'),quoted=es.filter(e=>e.status!=='Declined').reduce((a,e)=>a+cents(sum(e)),0),contract=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+cents(sum(e)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).budget,0),paid=ins.reduce((a,d)=>a+received(d),0),spent=(c.expenses||[]).reduce((a,x)=>a+cents(x.amount),0),remaining=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+Math.max(0,cents(sum(e))-ins.filter(d=>d.estimateId===e.id).reduce((b,d)=>b+received(d),0)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).remaining,0),unlinked=ins.filter(d=>!d.estimateId).reduce((a,d)=>a+received(d),0);const metric=(k,v)=>`<div class="panel metriccard"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`;
+$('app').innerHTML=`<div class="top noprint"><button class="secondary" onclick="go('Clients')">← ${t('Back to clients')}</button></div><h1 style="margin-top:20px">${esc(c.name)}</h1><p class="muted">${esc(c.phone)} · ${esc(c.address)}</p><div class="grid clientmetrics">${metric('Project budget',contract)}${metric('Received payments',paid)}${metric('Actual expenses',spent)}${metric('Receipts less expenses',paid-spent)}${metric('Project remaining',remaining)}</div><p class="muted">${t('Only recorded expenses are included.')} ${t('Not yet accepted')} ${t('Unlinked payments')}: ${usd(dollars(unlinked))}</p><div class="clienttabs noprint">${['General information','Estimates','Invoices','Contracts','Projects'].map(k=>`<button class="${clientTab===k?'':'secondary'}" onclick="clientTab='${k}';clientCard()">${t(k)}${k==='Estimates'?' ('+es.length+')':k==='Invoices'?' ('+ins.length+')':k==='Contracts'?' ('+contracts().filter(d=>d.clientId===c.id).length+')':''}</button>`).join('')}</div><div id="clientTabBody"></div>`;
+const body=$('clientTabBody');if(clientTab==='General information'){body.innerHTML=`<div class="panel"><div class="top"><h3>${t('General information')}</h3><button class="secondary" onclick="editCardInfo()">${t('Edit information')}</button></div><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label>${esc(c[k.toLowerCase()]||'—')}</div>`).join('')}</div><p>${t('All active quotes')}: <b>${usd(dollars(quoted))}</b></p><p>${t('Estimated material costs')}: <b>${usd(es.filter(e=>e.status!=='Declined'&&enabled(e,'materials')).reduce((a,e)=>a+(+e.materials||0),0))}</b></p></div><div class="panel"><h3>${t('Expenses')}</h3>${expenseFields(c)}<p><button onclick="addExpense()">+ ${t('Add expense')}</button></p>${expenseTable(c.expenses||[])}</div>`}else if(clientTab==='Estimates'){body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3><button onclick="newEstimate()">${t('+ New estimate')}</button></div>${estimateRecordTable(es)}</div>`}else if(clientTab==='Projects'){body.innerHTML=projectList(c.id)}else if(clientTab==='Contracts'){body.innerHTML=contractsList(c)}else{body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3><button onclick="newInvoice()">+ ${t('New invoice')}</button></div>${invoiceRecordTable(ins)}</div>`}}
+function editCardInfo(){const c=db.clients.find(x=>x.id===activeClient);$('clientTabBody').innerHTML=`<div class="panel"><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label><input id="card${k}" value="${esc(c[k.toLowerCase()]||'')}"></div>`).join('')}</div><p class="row"><button onclick="saveCardInfo()">${t('Save changes')}</button><button class="secondary" onclick="clientCard()">${t('Cancel')}</button></p></div>`}
+function saveCardInfo(){
+ const contact={language:$('cardLanguage')?.value||company().documentLanguage};
+ for(const key of ['Name','Email','Phone','Address'])contact[key.toLowerCase()]=$('card'+key).value.trim();
+ if(!contact.name)return alert(t('Enter a name'));
+ if(writeResource('PATCH','clients/'+encodeURIComponent(activeClient),contact))clientCard();
+}
+
+Object.assign(dict,{'Delete':'Удалить','Delete estimate?':'Удалить смету?','Delete invoice?':'Удалить счёт?','This action cannot be undone.':'Это действие нельзя отменить.','This estimate has linked invoices. Remove or resolve those invoices first.':'К этой смете привязаны счета. Сначала разберитесь с этими счетами.','Deleting this invoice also removes its recorded payments and changes client balances.':'Удаление счёта также удалит записанные платежи и изменит баланс клиента.','Edit material expense':'Редактирование расходов на материалы','OK':'ОК','Confirm deletion':'Подтвердить удаление'});
+function invoiceStatusClass(d){const status=invStatus(d);return status==='Paid'?'invoice-paid':status==='Draft'?'invoice-draft':status==='Partially Paid'?'invoice-partial':'invoice-unpaid'}
+function hasReceipt(d){return !!d && (d.payments?.some(payment=>!payment.voidedAt) || (d.schema!==2 && d.status==='Paid'))}
+function deleteButton(kind,recordId,label='Delete'){if(kind==='invoice'&&hasReceipt(db.invoices.find(d=>d.id===recordId)))return '';return `<button type="button" class="danger delete-control" aria-label="${esc(t(label))}" data-record="${esc(recordId)}" onclick="requestDelete('${kind}',this.dataset.record)">${deleteControlContent(t(label))}</button>`}
+Object.assign(dict,{'Delete invoice':'Удалить счёт','Invoice has recorded payments':'По счёту есть оплаты. Удаление недоступно.'});
+Object.assign(spanish,{'Delete invoice':'Eliminar factura','Invoice has recorded payments':'La factura tiene pagos registrados y no se puede eliminar.'});
+function invoicePreviewDeleteAction(id){
+ const saved=db.invoices.find(invoice=>invoice.id===id);
+ if(!saved)return '';
+ if(hasReceipt(saved))return `<span class="muted invoice-delete-note">${t('Invoice has recorded payments')}</span>`;
+ return deleteButton('invoice',id,'Delete invoice');
+}
+function foxDialog(title,body,action,callback,danger=false,{focusTitle=false,form}={}){const old=$('foxDialog');if(old)old.remove();const dlg=document.createElement('dialog');dlg.id='foxDialog';dlg.className='fox-dialog';dlg.setAttribute('aria-labelledby','foxDialogTitle');dlg.innerHTML=`<h2 id="foxDialogTitle"${focusTitle?' tabindex="-1" autofocus':''}>${esc(t(title))}</h2>${body}<div class="row form-actions"><button type="button" class="secondary" id="foxCancel">${t('Cancel')}</button><button type="${form?'submit':'button'}"${form?` form="${esc(form)}"`:''} class="${danger?'danger':''}" id="foxConfirm">${esc(t(action))}</button></div>`;document.body.appendChild(dlg);dlg.addEventListener('close',()=>dlg.remove(),{once:true});$('foxCancel').onclick=()=>dlg.close();if(!form)$('foxConfirm').onclick=()=>{if(callback()!==false)dlg.close()};dlg.showModal();return dlg}
+function requestDelete(kind,recordId){
+ if(kind==='estimate'){
+  const matches=db.estimates.filter(e=>String(e.id)===String(recordId));
+  if(matches.length!==1)return;
+  const estimate=matches[0],expectedRevision=revision;
+  const linked=row=>row.estimateId!=null && String(row.estimateId)===String(estimate.id);
+  if(db.invoices.some(linked)||contracts().some(linked)){
+   const reason=db.invoices.some(linked)?'This estimate has linked invoices. Remove or resolve those invoices first.':'Project has linked records';
+   foxDialog('Delete estimate?',`<p>${esc(t(reason))}</p>`,'OK',()=>true);return;
+  }
+  foxDialog('Delete estimate?',`<p><b>${esc(estimate.project)}</b><br>${esc(estimate.client)}</p><p>${esc(t('This action cannot be undone.'))}</p>`,
+   'Confirm deletion',()=>deleteFinancialDocument('estimates',estimate.id,expectedRevision),true);
+  return;
+ }
+ const matches=db.invoices.filter(row=>String(row.id)===String(recordId));
+ if(matches.length!==1)return;
+ const invoice=matches[0],expectedRevision=revision;
+ if(hasReceipt(invoice)){alert(historyMessage('payment_history'));return}
+ foxDialog('Delete invoice?',`<p><b>${esc(invoice.number||invoice.project||invoice.id)}</b><br>${esc(invoice.client)}</p><p>${esc(t('This action cannot be undone.'))}</p>`,
+  'Confirm deletion',()=>deleteFinancialDocument('invoices',invoice.id,expectedRevision),true);
+}
+function deleteFinancialDocument(collection,id,expectedRevision){
+ const request=new XMLHttpRequest();
+ try{
+  request.open('DELETE','/api/v1/'+collection+'/'+encodeURIComponent(id)+'?revision='+expectedRevision,false);
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('X-FoxFix','local');
+  request.send();
+  if(request.status===401){location.replace('/');return}
+  if(request.status!==200)throw Error();
+  const result=JSON.parse(request.responseText);
+  revision=result.revision;
+  if(collection==='invoices'){
+   db.nextInvoiceSequence=result.nextInvoiceSequence;
+   const invoice=db.invoices.find(row=>row.id===id);
+   if(invoice?.payments?.length)(db.archivedInvoices||=[]).push(invoice);
+  }
+  db[collection]=db[collection].filter(row=>row.id!==id);
+  if(collection==='invoices' && page==='InvoiceEditor'){
+   returnClient('Invoices');
+   return;
+  }
+ }catch{
+  alert((collection==='invoices'?{en:'Deletion not confirmed. Review the invoice and its payments.',ru:'Удаление не подтверждено. Проверьте счёт и его оплаты.',es:'Eliminación sin confirmar. Revise la factura y sus pagos.'}:{en:'Deletion not confirmed. Review the estimate and its linked documents.',ru:'Удаление не подтверждено. Проверьте смету и связанные документы.',es:'Eliminación sin confirmar. Revise el presupuesto y sus documentos vinculados.'})[lang]);
+  const state=api('GET');db=state.data;revision=state.revision;
+ }
+ render();
+}
+
+
+Object.assign(dict,{'Contracts':'Договоры','Create contract':'Создать договор','Contract editor':'Редактор договора','Contract number':'Номер договора','Choose estimate':'Выберите смету','Start date':'Начало работ','Completion date':'Окончание работ','Contractor address':'Адрес подрядчика','Contractor phone':'Телефон подрядчика','Insurance details':'Страхование','Scope of work':'Перечень работ','Payment schedule':'График платежей','Warranty':'Гарантия','Permits':'Разрешения','Subcontractors':'Субподрядчики','Additional conditions':'Дополнительные условия','Save contract':'Сохранить договор','Signed':'Подписан','Cancelled':'Отменён','Awaiting Signature':'Ожидает подписи','Mark as Signed':'Отметить подписанным','Duplicate':'Дублировать','Delete contract?':'Удалить договор?','Contract template':'Шаблон договора','Review draft before use. Legal review and complete cancellation forms are required.':'Проверьте черновик. Перед использованием необходима юридическая проверка и заполненные формы отмены.','Contract details are saved independently of the estimate.':'Данные договора сохраняются независимо от сметы.','Signed contracts are locked.':'Подписанные договоры заблокированы.','Fill required fields before marking signed.':'Заполните обязательные поля перед отметкой о подписании.','Confirm signed copy exists?':'Подтвердите наличие подписанного экземпляра.','Special order materials':'Материалы под специальный заказ','Deposit amount':'Сумма депозита','Contract date':'Дата договора','Save template':'Сохранить шаблон'});
+let contractDraft=null,contractBaseRevision=null;
+const contracts=()=>db.contracts||(db.contracts=[]);
+const contractDefaults={contractorAddress:'',contractorPhone:'',insurance:'',warranty:'',permits:'Contractor will arrange required permits; owner will pay permit fees unless otherwise stated.',subcontractors:'',conditions:'Changes to scope, price or schedule require written approval by both parties before additional work begins.'};
+function contractTemplate(){const expected=revision;let d={...contractDefaults,...db.contractTemplate};$('app').innerHTML=`<h1>${t('Contract template')}</h1><div class="panel">${contractInputs(d,true)}<button id="saveTemplate">${t('Save template')}</button></div>`;document.querySelectorAll('[data-contract-field]').forEach(el=>el.oninput=()=>d[el.dataset.contractField]=el.value);$('saveTemplate').onclick=()=>{const fields=Object.fromEntries(templateFields.map(([key])=>[key,d[key]]));if(writeResource('PUT','settings/contract-template',fields,expected))go('Contracts')}}
+const templateFields=[['contractorAddress','Contractor address'],['contractorPhone','Contractor phone'],['insurance','Insurance details'],['warranty','Warranty'],['permits','Permits'],['subcontractors','Subcontractors'],['conditions','Additional conditions']];
+function contractInputs(d,template=false){return templateFields.map(([k,l])=>`<p><label>${t(l)}</label><textarea data-contract-field="${k}" oninput="${template?'db.contractTemplate= db.contractTemplate||{};db.contractTemplate[this.dataset.contractField]=this.value':'contractDraft[this.dataset.contractField]=this.value'}">${esc(d[k])}</textarea></p>`).join('')}
+function chooseContract(){const es=db.estimates.filter(e=>!activeClient||belongs(e,activeClient));foxDialog('Create contract',`<label>${t('Choose estimate')}</label><select id="contractEstimate"><option value="">—</option>${es.map(e=>`<option value="${esc(e.id)}">${esc(e.project)} — ${esc(e.client)} — ${usd(sum(e))}</option>`).join('')}</select>`,'Create contract',()=>{const e=$('contractEstimate').value;if(!e)return false;newContract(e);return true})}
+function nextContractNumber(){return 'CTR-'+String(Math.max(1,+db.nextContractSequence||1,...contracts().map(c=>(+String(c.number).replace('CTR-','')||0)+1))).padStart(4,'0')}
+function newContract(eid){
+ const matches=db.estimates.filter(estimate=>String(estimate.id)===String(eid));
+ if(matches.length!==1)return;
+ const e=matches[0];
+ let pricing;
+ try{pricing=estimatePreviewTotals(e)}catch{
+  alert(({en:'Could not calculate the estimate. Check the amounts and deposit.',ru:'Не удалось рассчитать смету. Проверьте суммы и предоплату.',es:'No se pudo calcular el presupuesto. Revise los importes y el anticipo.'})[lang]);
+  return;
+ }
+ contractBaseRevision=revision;
+ const depositAmount=dollars(pricing.depositCents);
+ const c=clientFor(e);if(c)activeClient=c.id;
+ contractDraft={...contractDefaults,contractorAddress:company().address,contractorPhone:company().phone,
+  insurance:company().insurance,...db.contractTemplate,documentLanguage:'en',id:id(),number:nextContractNumber(),
+  estimateId:e.id,clientId:c?.id||e.clientId||'',client:e.client,address:e.address||c?.address||'',
+  phone:c?.phone||'',email:c?.email||'',project:e.project,estimate:structuredClone(e),
+  amount:dollars(pricing.totalCents),depositAmount,specialMaterials:0,date:today(),start:'',end:'',status:'Draft',
+  scope:e.items.map(x=>`${x.name} — ${x.qty} ${x.unit}`).join('\n'),
+  payment:[enabled(e,'deposit')?`Deposit: ${usd(depositAmount)}`:'',...(e.terms||[]).map(x=>x.text),e.notes||''].filter(Boolean).join('\n')};
+ go('ContractEditor');
+}
+function editContract(cid){const c=contracts().find(x=>x.id===cid);if(!c)return;if(c.status==='Signed'||c.status==='Cancelled'){showContract(c);return}contractBaseRevision=revision;contractDraft=structuredClone(c);go('ContractEditor')}
+function contractField(k,label,type='text'){return `<p><label>${t(label)}</label><input type="${type}" ${type==='number'?'min="0" step=".01"':''} value="${esc(contractDraft[k])}" data-k="${k}" oninput="contractDraft[this.dataset.k]=this.value"></p>`}
+function contractEditor(){const d=contractDraft;if(!d){returnClient('Contracts');return}$('app').innerHTML=`<div class="top"><h1>${t('Contract editor')} — ${esc(d.number)}</h1><button class="secondary" onclick="returnClient('Contracts')">${t('Back')}</button></div><p class="muted">${t('Review draft before use. Legal review and complete cancellation forms are required.')}</p><div class="panel"><div class="grid">${contractField('client','Client')}${contractField('address','Address')}${contractField('phone','Phone')}${contractField('email','Email')}${contractField('project','Project')}${contractField('date','Contract date','date')}${contractField('start','Start date','date')}${contractField('end','Completion date','date')}${contractField('amount','Total','number')}${contractField('depositAmount','Deposit amount','number')}${contractField('specialMaterials','Special order materials','number')}</div>${[['scope','Scope of work'],['payment','Payment schedule']].map(([k,l])=>`<p><label>${t(l)}</label><textarea rows="5" data-k="${k}" oninput="contractDraft[this.dataset.k]=this.value">${esc(d[k])}</textarea></p>`).join('')}${contractInputs(d)}<label>${t('Status')}</label><select onchange="contractDraft.status=this.value">${['Draft','Sent','Awaiting Signature'].map(s=>`<option ${d.status===s?'selected':''} value="${s}">${t(s)}</option>`).join('')}</select><p class="row"><button onclick="if(storeContract())returnClient('Contracts')">${t('Save contract')}</button><button class="secondary" onclick="showContract(contractDraft,true)">${t('Preview')}</button></p></div>`}
+function storeContract(){const d=contractDraft;d.companySnapshot ||= structuredClone(company());d.documentLanguage ||= db.clients.find(c=>c.id===d.clientId)?.language||company().documentLanguage;if(!d.client.trim()||!d.project.trim()||!Number.isFinite(+d.amount)||+d.amount<=0||!Number.isFinite(+d.depositAmount)||+d.depositAmount<0||+d.depositAmount>+d.amount||!Number.isFinite(+d.specialMaterials)||+d.specialMaterials<0){alert(t('Invalid amount or date'));return false}if(d.start&&d.end&&d.end<d.start){alert(t('Invalid amount or date'));return false}const index=contracts().findIndex(row=>row.id===d.id);
+ const request=new XMLHttpRequest();
+ try{
+  request.open(index<0?'POST':'PUT','/api/v1/contracts'+(index<0?'':'/'+encodeURIComponent(d.id)),false);
+  request.setRequestHeader('Content-Type','application/json');
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.send(JSON.stringify({revision:contractBaseRevision,item:d}));
+  if(request.status===401){location.replace('/');return false}
+  if(request.status!==200&&request.status!==201)throw Error();
+  const saved=JSON.parse(request.responseText);
+  if(index<0)contracts().push(saved.item);else contracts()[index]=saved.item;
+  contractDraft=structuredClone(saved.item);revision=contractBaseRevision=saved.revision;
+  db.nextContractSequence=saved.nextContractSequence;return true;
+ }catch{
+  alert(({en:'Contract not saved. Reopen the latest version before retrying.',ru:'Договор не сохранён. Откройте актуальную версию перед повторной попыткой.',es:'Contrato sin guardar. Abra la versión actual antes de reintentar.'})[lang]);
+  if(request.status===409){const state=api('GET');db=state.data;revision=state.revision}
+  return false;
+ }
+}
+function contractSections(d){return [['Contract number',d.number],['Contract date',d.date],['Contractor address',d.contractorAddress],['Contractor phone',d.contractorPhone],['Customer contact',[d.phone,d.email].filter(Boolean).join(' · ')],['Approximate start and completion',`${d.start||'Not specified'} — ${d.end||'Not specified'}`],['Scope of work',d.scope],['Contract price',usd(d.amount)],['Deposit',usd(d.depositAmount)],['Special order materials',usd(d.specialMaterials)],['Payment schedule',d.payment],...templateFields.slice(2).map(([k,l])=>[l,d[k]]),['Right to cancel','The owner may cancel this agreement without penalty within three business days of signing, except where a statutory emergency exception applies. Cancellation is not limited to written notice.'],['Registration information','Pennsylvania Office of Attorney General, Bureau of Consumer Protection: 1-888-520-6680.'],['Signatures','Owner: __________________________  Date: __________\nContractor: ______________________  Date: __________']];}
+function contractPDFData(d){return {companySnapshot:d.companySnapshot,documentLanguage:d.documentLanguage,id:d.number,client:d.client,address:d.address,project:d.project,items:[],hiddenFields:['materials','markup','discount','deposit','notes'],terms:[],contractMeta:{status:d.status,sections:contractSections(d)}}}
+function showContract(d,editing=false){const pd=contractPDFData(d);$('app').innerHTML=`<div class="row noprint"><button class="secondary" id="contractBack">${t('Back')}</button><button id="contractDownload">${t('Download PDF')}</button><button id="contractShare">${t('Share PDF')}</button><button class="desktop-print" onclick="window.print()">${t('Print / Save as PDF')}</button><span id="shareStatus"></span></div><div class="panel">${companyHeader(d)}<h2>HOME IMPROVEMENT CONTRACT</h2><p><b>${esc(d.client)}</b><br>${esc(d.address)}<br>${esc(d.project)}</p>${d.status==='Draft'?'<p><b>DRAFT — FOR REVIEW ONLY</b></p>':''}${contractSections(d).map(([k,v])=>`<h3 style="margin-top:20px;margin-bottom:5px">${esc(k)}</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v||'Not specified')}</p>`).join('')}</div>`;$('contractBack').onclick=()=>editing?contractEditor():returnClient('Contracts');$('contractDownload').onclick=async()=>{const f=await pdfAction(pd,'CONTRACT');if(f)downloadPDF(f)};$('contractShare').onclick=()=>shareDocument(pd,'CONTRACT');if(d.status==='Signed')signedFileControls(d)}
+async function signedFileControls(contract){
+ const text={
+  en:['Signed PDF','Select signed PDF','Attach permanently','Download signed PDF','Select a PDF up to 20 MiB.','Reload the contract and try again.','This signed copy cannot be replaced.'],
+  es:['PDF firmado','Elegir PDF firmado','Adjuntar definitivamente','Descargar PDF firmado','Seleccione un PDF de hasta 20 MiB.','Vuelva a abrir el contrato e inténtelo de nuevo.','Esta copia firmada no se puede reemplazar.'],
+  ru:['Подписанный PDF','Выбрать подписанный PDF','Прикрепить окончательно','Скачать подписанный PDF','Выберите PDF размером до 20 МиБ.','Откройте договор заново и повторите попытку.','После сохранения заменить подписанную копию нельзя.']
+ }[lang];
+ const expected=revision, url='/api/v1/contracts/'+encodeURIComponent(contract.id)+'/signed-file';
+ const headers={'X-Company-Id':ownerProfile.companyId,'X-FoxFix':'local'};
+ const panel=document.createElement('div');
+ panel.className='panel noprint';panel.id='signedFilePanel';
+ $('contractBack').parentElement.after(panel);
+ panel.innerHTML='<h3>'+text[0]+'</h3><div class="form-actions"></div><p role="status"></p>';
+ const actions=panel.querySelector('.form-actions'),status=panel.querySelector('[role=status]');
+ function showDownload(){
+  actions.replaceChildren();
+  const button=document.createElement('button');button.textContent=text[3];actions.append(button);
+  button.onclick=async()=>{
+   button.disabled=true;status.textContent='';
+   try{
+    const response=await fetch(url,{headers});
+    if(!response.ok)throw Error();
+    const blob=await response.blob();
+    if(panel.isConnected)downloadPDF(new File([blob],'signed-'+(contract.number||'contract')+'.pdf',{type:'application/pdf'}));
+   }catch{status.textContent=text[5]}finally{button.disabled=false}
+  };
+ }
+ try{
+  const result=await fetch(url,{method:'HEAD',headers});
+  if(!panel.isConnected)return;
+  if(result.ok){showDownload();return}
+  if(result.status!==404)throw Error();
+  actions.innerHTML='<label>'+text[1]+'<input type="file" accept="application/pdf,.pdf"></label><button disabled>'+text[2]+'</button>';
+  const input=actions.querySelector('input'),button=actions.querySelector('button');
+  input.onchange=()=>{
+   const file=input.files[0];
+   button.disabled=!file||file.size>20*1024*1024||!file.size;
+   status.textContent=!file?'':button.disabled?text[4]:text[6];
+  };
+  button.onclick=async()=>{
+   button.disabled=true;input.disabled=true;
+   try{
+    const response=await fetch(url+'?revision='+expected,{method:'PUT',headers:{...headers,'Content-Type':'application/pdf'},body:input.files[0]});
+    if(!response.ok)throw Error();
+    status.textContent='';showDownload();
+   }catch{status.textContent=text[5];input.disabled=false;button.disabled=false}
+  };
+ }catch{status.textContent=text[5]}
+}
+function recordSignedCopy(contract,expectedRevision){
+ const request=new XMLHttpRequest();
+ try{
+  request.open('POST','/api/v1/contracts/'+encodeURIComponent(contract.id)+'/signed-copy',false);
+  request.setRequestHeader('Content-Type','application/json');
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.send(JSON.stringify({revision:expectedRevision,date:today()}));
+  if(request.status===401){location.replace('/');return false}
+  if(request.status!==200)throw Error();
+  const result=JSON.parse(request.responseText);
+  db.contracts=contracts().map(row=>row.id===contract.id?result.item:row);
+  revision=result.revision;returnClient('Contracts');return true;
+ }catch{
+  alert(({en:'Signature status not confirmed. Reopen the contract before retrying.',ru:'Статус подписания не подтверждён. Откройте договор заново.',es:'Estado de firma sin confirmar. Vuelva a abrir el contrato.'})[lang]);
+  if(request.status===409){const state=api('GET');db=state.data;revision=state.revision;returnClient('Contracts')}
+  return true;
+ }
+}
+function deleteContract(contract,expectedRevision){
+ const request=new XMLHttpRequest();
+ try{
+  request.open('DELETE','/api/v1/contracts/'+encodeURIComponent(contract.id)+'?revision='+expectedRevision,false);
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.setRequestHeader('X-FoxFix','local');
+  request.send();
+  if(request.status===401){location.replace('/');return}
+  if(request.status!==200)throw Error();
+  const result=JSON.parse(request.responseText);
+  db.contracts=contracts().filter(row=>row.id!==contract.id);
+  db.nextContractSequence=result.nextContractSequence;revision=result.revision;
+ }catch{
+  alert(({en:'Deletion not confirmed. Review the current contract.',ru:'Удаление не подтверждено. Проверьте текущую версию договора.',es:'Eliminación sin confirmar. Revise la versión actual del contrato.'})[lang]);
+  const state=api('GET');db=state.data;revision=state.revision;
+ }
+ returnClient('Contracts');
+}
+function contractAction(cid,action){const d=contracts().find(x=>x.id===cid);if(!d)return;if(action==='view')showContract(d);if(action==='edit')editContract(cid);if(action==='duplicate'){contractBaseRevision=revision;contractDraft={...structuredClone(d),id:id(),number:nextContractNumber(),status:'Draft',date:today()};go('ContractEditor')}if(action==='delete'){if(d.status==='Signed')return;const expectedRevision=revision;foxDialog('Delete contract?',`<p>${esc(d.number)} — ${esc(t('This action cannot be undone.'))}</p>`,'Confirm deletion',()=>deleteContract(d,expectedRevision),true)}if(action==='sign'){if(!['Draft','Sent','Awaiting Signature'].includes(d.status))return;if(![d.client,d.address,d.contractorAddress,d.contractorPhone,d.insurance,d.scope,d.start,d.end,d.date,d.payment,d.subcontractors].every(x=>String(x||'').trim())||d.end<d.start||(+d.amount>5000&&+d.depositAmount>+d.amount/3+(+d.specialMaterials||0))){alert(t('Fill required fields before marking signed.'));return}const expectedRevision=revision;foxDialog('Mark as Signed',`<p>${t('Confirm signed copy exists?')}</p>`,'Mark as Signed',()=>recordSignedCopy(d,expectedRevision))}}
+function contractsList(c=null){const list=contracts().filter(d=>!c||d.clientId===c.id);return `<div class="panel scroll"><div class="top"><h3>${t('Contracts')}</h3><div class="row"><button onclick="chooseContract()">+ ${t('Create contract')}</button>${c?'':'<button class="secondary" onclick="go(\'ContractTemplate\')">'+t('Contract template')+'</button>'}</div></div><table><tr>${['Contract number','Project','Client','Total','Status'].map(k=>`<th>${t(k)}</th>`).join('')}<th></th></tr>${list.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(d.project)}</td><td>${esc(d.client)}</td><td>${usd(d.amount)}</td><td class="${d.status==='Signed'?'invoice-paid':d.status==='Cancelled'?'invoice-unpaid':'invoice-draft'}">${t(d.status)}</td><td>${[['view','View'],...(['Signed','Cancelled'].includes(d.status)?[]:[['edit','Edit'],['sign','Mark as Signed'],['delete','Delete']]),['duplicate','Duplicate']].map(([a,l])=>`<button class="${a==='delete'?'danger delete-control':'secondary'}" aria-label="${esc(t(l))}" data-id="${esc(d.id)}" onclick="contractAction(this.dataset.id,'${a}')">${a==='delete'?deleteControlContent(t(l)):t(l)}</button>`).join(' ')}</td></tr>`).join('')||`<tr><td colspan="6">${t('No records')}</td></tr>`}</table></div>`}
+
+Object.assign(dict,{'Projects':'Проекты','New project':'Новый проект','Edit project':'Редактировать проект','Planned':'Запланирован','In Progress':'В работе','On Hold':'Приостановлен','Completed':'Завершён','Project details':'Информация о проекте','Link documents':'Привязать документы','Unassigned':'Не привязано','Unassigned records':'Непривязанные записи','No project':'Без проекта','Project budget':'Согласованная стоимость','Project receipts':'Получено по проекту','Project remaining':'Осталось получить','Project costs':'Фактические материалы','Cash less materials':'Получено за вычетом материалов','Projected less materials':'Стоимость за вычетом текущих материалов','A signed contract replaces its accepted estimate. Drafts are excluded. Labor, future costs and taxes are not included.':'Подписанный договор заменяет стоимость связанной принятой сметы. Черновики не учитываются. Показатели не включают труд, будущие расходы и налоги.','Choose project':'Выберите проект','Delete project?':'Удалить проект?','Project has linked records':'Сначала отвяжите документы и расходы.','Tasks':'Задачи','Add task':'Добавить задачу','Task name':'Название задачи','Project notes':'Заметки по проекту','Assign':'Привязать','Project documents':'Документы проекта','Material expenses':'Расходы на материалы','Invalid project':'Укажите клиента, название и корректные даты.','Client cannot be changed':'Клиента проекта нельзя изменить после создания.','Linked through estimate':'Привязано через смету','Back to projects':'К списку проектов','Project assignment':'Привязка к проекту','Open project':'Открыть проект','All projects':'Все проекты','Project status':'Статус проекта','Unassigned documents remain in the client card.':'Непривязанные документы остаются в карточке клиента.','Multiple signed contracts for one estimate — review required.':'Несколько подписанных договоров для одной сметы — проверьте данные.'});
+let activeProject=null, projectFilter='', projectTab='Project details';
+const projects=()=>db.projects||(db.projects=[]);
+function projectOwner(p){return db.clients.find(c=>c.id===p.clientId)}
+function projectOf(d){if(d.estimateId){const e=db.estimates.find(x=>x.id===d.estimateId);if(e?.projectId)return e.projectId}return d.projectId||''}
+function projectDocs(p){return {es:db.estimates.filter(d=>belongs(d,p.clientId)&&projectOf(d)===p.id),ins:db.invoices.filter(d=>belongs(d,p.clientId)&&projectOf(d)===p.id),cs:contracts().filter(d=>d.clientId===p.clientId&&projectOf(d)===p.id),xs:(projectOwner(p)?.expenses||[]).filter(x=>x.projectId===p.id)}}
+function projectNumbers(p,docs=projectDocs(p)){
+ const {es,ins,cs,xs}=docs;
+ let budget=approvedChanges(p), conflict=false;
+ for(const estimate of es){
+  const signed=cs.filter(c=>c.estimateId===estimate.id && c.status==='Signed');
+  if(signed.length>1) conflict=true;
+  if(signed.length===1) budget+=cents(signed[0].amount);
+  else if(estimate.status==='Accepted') budget+=cents(sum(estimate));
+ }
+ for(const contract of cs){
+  if(contract.status==='Signed' && !es.some(e=>e.id===contract.estimateId)) budget+=cents(contract.amount);
+ }
+ let paid=0, billed=0, unpaid=0;
+ for(const invoice of ins){
+  const receipts=received(invoice);
+  paid+=receipts;
+  if(invoice.status==='Draft') continue;
+  const amount=invoiceAmount(invoice);
+  billed+=amount;
+  unpaid+=Math.max(0,amount-receipts);
+ }
+ const cost=xs.reduce((total,expense)=>total+cents(expense.amount),0);
+ return {budget,paid,cost,remaining:Math.max(0,budget-paid),unpaid,unbilled:Math.max(0,budget-billed),conflict};
+}
+function projectSelect(cid,value=''){return `<option value="">${t('No project')}</option>`+projects().filter(p=>p.clientId===cid).map(p=>`<option value="${esc(p.id)}" ${p.id===value?'selected':''}>${esc(p.name)}</option>`).join('')}
+function projectForm(pid='',cid=''){const expected=revision, projectId=pid||crypto.randomUUID();const p=projects().find(x=>x.id===pid);const d=p||{clientId:cid,name:'',address:db.clients.find(c=>c.id===cid)?.address||'',status:'Planned',start:'',end:'',notes:''};foxDialog(p?'Edit project':'New project',`<label>${t('Client')}</label><select id="prClient" ${p?'disabled':''}><option value="">—</option>${db.clients.map(c=>`<option value="${esc(c.id)}" ${d.clientId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>${[['name','Project name','text'],['address','Property address','text'],['start','Start date','date'],['end','Completion date','date']].map(([k,l,ty])=>`<p><label>${t(l)}</label><input id="pr${k}" type="${ty}" value="${esc(d[k])}"></p>`).join('')}<label>${t('Status')}</label><select id="prStatus">${['Planned','In Progress','On Hold','Completed','Cancelled'].map(s=>`<option value="${s}" ${d.status===s?'selected':''}>${t(s)}</option>`).join('')}</select><p><label>${t('Project notes')}</label><textarea id="prNotes">${esc(d.notes)}</textarea></p>`,'Save changes',()=>{const v={clientId:$('prClient').value,name:$('prname').value.trim(),address:$('praddress').value.trim(),start:$('prstart').value,end:$('prend').value,status:$('prStatus').value,notes:$('prNotes').value};if(!db.clients.some(c=>c.id===v.clientId)||!v.name||(v.start&&v.end&&v.start>v.end)){alert(t('Invalid project'));return false}if(!writeResource('PUT','projects/'+encodeURIComponent(projectId),v,expected))return false;openProject(projectId);return true})}
+function projectList(cid=''){
+ let totals=new Map();
+ try{
+  const report=loadProjectFinancials();
+  if(report)totals=new Map(report.items.map(item=>[item.id,item.financials]));
+ }catch{/* Project links remain available if the report cannot be loaded. */}
+ const query=projectFilter.toLowerCase();
+ const list=projects().filter(p=>(!cid||p.clientId===cid)&&
+  (!query||[p.name,p.address,projectOwner(p)?.name].join(' ').toLowerCase().includes(query)));
+ const headers=['Project','Client','Status','Project budget','Project remaining'];
+ const records=list.map(project=>{
+  const finances=totals.get(project.id);
+  return {
+   values:[esc(project.name),esc(projectOwner(project)?.name||'—'),esc(t(project.status)),
+    finances?usd(dollars(finances.budgetCents)):'—',
+    finances?usd(dollars(finances.outstandingContractCents)):'—'],
+   actions:`<button data-id="${esc(project.id)}" onclick="openProject(this.dataset.id)">${t('Open')}</button>
+    <button type="button" class="danger delete-control" aria-label="${esc(t('Delete'))}" data-id="${esc(project.id)}" onclick="projectDelete(this.dataset.id)">${deleteControlContent(t('Delete'))}</button>`
+  };
+ });
+ const searchLabel=t('Search clients')+' / '+t('Project');
+ return `<div class="panel scroll"><div class="top"><h3>${t('Projects')}</h3>
+  <button data-cid="${esc(cid)}" onclick="projectForm('',this.dataset.cid)">+ ${t('New project')}</button></div>
+  <input type="search" aria-label="${esc(searchLabel)}" placeholder="${esc(searchLabel)}"
+   value="${esc(projectFilter)}" onchange="projectFilter=this.value;render()">
+  ${recordTable(headers,records)}</div>`;
+}
+
+function openProject(pid){const p=projects().find(x=>x.id===pid);if(!p)return;activeProject=pid;activeClient=p.clientId;projectTab='Project details';go('ProjectCard');window.scrollTo(0,0)}
+function projectBack(){activeProject=null;go('Projects')}
+Object.assign(dict,{'Project cannot be deleted':'Проект нельзя удалить','Remove or unlink documents, expenses, appointments and change orders before deleting the project.':'Перед удалением проекта удалите или отвяжите документы, расходы, встречи и допработы.','The project’s tasks will also be deleted.':'Задачи проекта тоже будут удалены.'});
+Object.assign(spanish,{'Project cannot be deleted':'No se puede eliminar el proyecto','Remove or unlink documents, expenses, appointments and change orders before deleting the project.':'Elimine o desvincule los documentos, gastos, citas y órdenes de cambio antes de eliminar el proyecto.','The project’s tasks will also be deleted.':'También se eliminarán las tareas del proyecto.'});
+function projectDelete(projectId=activeProject){
+ const matches=projects().filter(project=>String(project.id)===String(projectId));
+ if(matches.length!==1)return;
+ const [project]=matches;
+ const expected=revision;
+ if(project.calendarEvents?.length||changeOrders(project).length||Object.values(projectDocs(project)).some(rows=>rows.length)){
+  foxDialog('Project cannot be deleted',`<p><strong>${esc(project.name)}</strong></p>
+   <p>${t('Remove or unlink documents, expenses, appointments and change orders before deleting the project.')}</p>`,'OK',()=>true);
+  return;
+ }
+ foxDialog('Delete project?',`<p><strong>${esc(project.name)}</strong></p>
+  ${project.tasks?.length?`<p>${t('The project’s tasks will also be deleted.')}</p>`:''}
+  <p>${t('This action cannot be undone.')}</p>`,'Confirm deletion',()=>{
+   if(!writeResource('DELETE','projects/'+encodeURIComponent(project.id),{},expected))return false;
+   if(page==='ProjectCard')projectBack();
+   else render();
+   return true;
+  },true);
+}
+function projectAssign(kind,rid){const expected=revision;const p=projects().find(x=>x.id===activeProject);if(!p)return;const c=projectOwner(p);const d=(kind==='expense'?c.expenses||[]:kind==='estimate'?db.estimates:kind==='invoice'?db.invoices:contracts()).find(x=>x.id===rid);if(!d||(kind==='contract'&&d.status==='Signed')||d.changeOrderId||(kind!=='expense'&&!belongs(d,p.clientId))||d.estimateId&&db.estimates.some(e=>e.id===d.estimateId))return;foxDialog('Project assignment',`<label>${t('Choose project')}</label><select id="assignProject">${projectSelect(p.clientId,d.projectId||p.id)}</select>`,'Save changes',()=>{const v=$('assignProject').value;if(v&&!projects().some(x=>x.id===v&&x.clientId===p.clientId))return false;if(!writeResource('PUT','projects/'+encodeURIComponent(p.id)+'/assignments/'+kind+'/'+encodeURIComponent(rid),{projectId:v||null},expected))return false;projectCard();return true})}
+function projectCreateEstimate(){const p=projects().find(x=>x.id===activeProject);if(!p)return;newEstimate();Object.assign(draft,{projectId:p.id,project:p.name,address:p.address});editor()}
+function projectCreateInvoice(){if(projects().some(p=>p.id===activeProject))newInvoice()}
+function projectTaskAdd(){const p=projects().find(x=>x.id===activeProject),name=$('prTask').value.trim();if(!name)return;if(writeResource('PUT','projects/'+encodeURIComponent(p.id)+'/tasks/'+crypto.randomUUID(),{name,done:false}))projectCard()}
+function projectTaskChange(i,remove=false){const p=projects().find(x=>x.id===activeProject);if(!p?.tasks?.[i])return;const task=p.tasks[i];if(writeResource(remove?'DELETE':'PUT','projects/'+encodeURIComponent(p.id)+'/tasks/'+encodeURIComponent(task.id),{name:task.name,done:!task.done}))projectCard()}
+function loadProjectFinancials(pid){
+ const url=pid===undefined?'/api/v1/projects?includeFinancials=true':
+  '/api/v1/projects/'+encodeURIComponent(pid)+'/financial-summary';
+ for(let attempt=0;attempt<2;attempt++){
+  const request=new XMLHttpRequest();
+  request.open('GET',url,false);
+  request.setRequestHeader('X-FoxFix','local');
+  request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+  request.send();
+  if(request.status===401){location.replace('/');return null}
+  if(request.status===409){location.reload();return null}
+  if(request.status!==200 && request.status!==404)return null;
+  const summary=request.status===200?JSON.parse(request.responseText):null;
+  if(summary && summary.revision===revision)return summary;
+  const state=api('GET');
+  if(state.revision===revision)return null;
+  db=state.data;revision=state.revision;
+  if(pid!==undefined && !db?.projects?.some(p=>p.id===pid))return null;
+ }
+ return null;
+}
+function projectFinancialPanel(n){
+ if(!n){
+  const message={en:'Financial summary unavailable',es:'Resumen financiero no disponible',ru:'Финансовая сводка недоступна'};
+  const retry={en:'Retry',es:'Reintentar',ru:'Повторить'};
+  return `<div class="panel" role="status">${message[lang]} <button class="secondary" onclick="projectCard()">${retry[lang]}</button></div>`;
+ }
+ return `<div class="grid clientmetrics">${[['Project budget',n.budgetCents],['Project receipts',n.receivedCents],['Remaining contract amount',n.outstandingContractCents],['Unpaid issued invoices',n.unpaidInvoiceCents],['Remaining to invoice',n.unbilledCents],['Actual expenses',n.actualCostCents],['Receipts less expenses',n.cashResultCents],['Budget less recorded expenses',n.budgetCents-n.actualCostCents]].map(([k,v])=>`<div class="panel"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`).join('')}</div><p class="muted">${t('Only recorded expenses are included.')} ${n.contractConflict?t('Multiple signed contracts for one estimate — review required.'):''}</p>`;
+}
+function projectCard(){let n;try{n=loadProjectFinancials(activeProject)}catch{n=null}const p=projects().find(x=>x.id===activeProject);if(!p||!projectOwner(p)){projectBack();return}const c=projectOwner(p),d=projectDocs(p);const tabs=['Project details','Estimates','Invoices','Contracts','Expenses','Calendar','Change Orders','Link documents','Team'].filter(k=>k!=='Team'||ownerProfile.teamEnabled);if(!tabs.includes(projectTab))projectTab='Project details';const btn=(label,code)=>`<button class="secondary" onclick="${code}">${t(label)}</button>`;const assign=(kind,x)=>kind==='contract'&&x.status==='Signed'?'':x.estimateId&&db.estimates.some(e=>e.id===x.estimateId)?`<small>${t('Linked through estimate')}</small>`:`<button class="secondary" data-id="${esc(x.id)}" onclick="projectAssign('${kind}',this.dataset.id)">${t('Assign')}</button>`;const row=(x,kind,amount,actions)=>`<tr><td>${esc(x.number||x.description||x.project||'—')}</td><td>${esc(t(x.status||''))}</td><td>${usd(amount)}</td><td>${actions} ${assign(kind,x)}</td></tr>`;const table=(rows)=>`<div class="scroll"><table><tr><th>${t('Description')}</th><th>${t('Status')}</th><th>${t('Amount')}</th><th></th></tr>${rows.join('')||`<tr><td colspan="4">${t('No records')}</td></tr>`}</table></div>`;let body='';if(projectTab==='Project details'){body=`<div class="panel"><h3>${t('Project details')}</h3><p>${esc(p.address)} · ${esc(p.start||'—')} — ${esc(p.end||'—')}</p><p style="white-space:pre-wrap">${esc(p.notes)}</p><div class="project-detail-actions">${btn('Edit project','projectForm(activeProject)')} <button type="button" class="danger delete-control" aria-label="${esc(t('Delete'))}" onclick="projectDelete()">${deleteControlContent(t('Delete'))}</button></div></div><div class="panel"><h3>${t('Tasks')} (${(p.tasks||[]).filter(x=>x.done).length}/${(p.tasks||[]).length})</h3>${(p.tasks||[]).map((x,i)=>`<div class="row"><label style="font-size:15px"><input style="width:auto" type="checkbox" ${x.done?'checked':''} onchange="projectTaskChange(${i})"> ${esc(x.name)}</label><button class="danger" onclick="projectTaskChange(${i},true)">×</button></div>`).join('')}<div class="row"><input id="prTask" placeholder="${t('Task name')}"><button onclick="projectTaskAdd()">+ ${t('Add task')}</button></div></div>`}else if(projectTab==='Estimates'){
+ body=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3>
+  <button onclick="projectCreateEstimate()">${t('+ New estimate')}</button></div>
+  ${estimateRecordTable(d.es,estimate=>assign('estimate',estimate))}</div>`;
+}else if(projectTab==='Invoices'){
+ body=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3>
+  <button onclick="projectCreateInvoice()">+ ${t('New invoice')}</button></div>
+  ${invoiceRecordTable(d.ins,false,invoice=>assign('invoice',invoice))}</div>`;
+}else if(projectTab==='Contracts'){body=`<div class="panel">${table(d.cs.map(x=>row(x,'contract',+x.amount,`<button data-id="${esc(x.id)}" onclick="contractAction(this.dataset.id,'view')">${t('View')}</button>`)))}</div>`}else if(projectTab==='Expenses'){body=`<div class="panel"><button onclick="expenseDialog()">+ ${t('Add expense')}</button>${expenseTable(d.xs)}</div>`}else if(projectTab==='Change Orders'){body=changeOrderList(p)}else if(projectTab==='Calendar'){body=projectCalendar(p)}else if(projectTab==='Team'){body='<div class="panel" id="projectTeamPanel"></div>'}else{body=`<div class="panel"><p>${t('Unassigned documents remain in the client card.')}</p>${[['Estimates','estimate',db.estimates],['Invoices','invoice',db.invoices],['Contracts','contract',contracts()],['Expenses','expense',c.expenses||[]]].map(([label,kind,arr])=>`<h3>${t(label)}</h3>${table(arr.filter(x=>(kind==='expense'||belongs(x,c.id))&&!projectOf(x)).map(x=>row(x,kind,kind==='estimate'?sum(x):kind==='invoice'?dollars(invoiceAmount(x)):+x.amount,'')))}`).join('')}</div>`}$('app').innerHTML=`<div class="top"><button class="secondary" onclick="projectBack()">← ${t('Back to projects')}</button><button class="secondary project-client-shortcut" onclick="openClientAt(db.clients.findIndex(client=>client.id===activeClient))">${t('Client')}</button></div><h1 style="margin-top:20px">${esc(p.name)}</h1><p>${esc(c.name)} · ${t(p.status)}</p>${projectFinancialPanel(n)}<div class="clienttabs">${tabs.map(k=>`<button class="${k===projectTab?'':'secondary'}" onclick="projectTab='${k}';projectCard()">${t(k)}</button>`).join('')}</div>${body}`;if(projectTab==='Team')renderProjectTeam(p.id)}
+
+
+Object.assign(dict,{'Team':'Команда','Website':'Сайт','Preview':'Предпросмотр','Company Settings':'Настройки компании','Owner':'Владелец','Company name':'Название компании','Registration':'Регистрационный номер','Brand color':'Фирменный цвет','Document language':'Язык документов','Company logo':'Логотип','Remove logo':'Удалить логотип','Sign out':'Выйти','Preferred language':'Предпочитаемый язык','Document language is a preference; existing document templates are English.':'Выбранный язык применяется к стандартным заголовкам смет и счетов. Договоры и введённый текст не переводятся автоматически.','Use PNG, JPEG or WebP under 2 MB':'PNG, JPEG или WebP до 2 МБ','Invalid image':'Некорректное изображение'});
+const originalEditCardInfo=editCardInfo;editCardInfo=function(){originalEditCardInfo();$('clientTabBody').querySelector('.grid')?.insertAdjacentHTML('beforeend',clientLanguageSelect('cardLanguage',db.clients.find(x=>x.id===activeClient)?.language))};
+const originalEditor=editor;editor=function(){originalEditor();addDocumentSelector(draft)};
+const originalInvoiceEditor=invoiceEditor;invoiceEditor=function(){originalInvoiceEditor();addDocumentSelector(invoiceDraft)};
+let checkingInvoicePayments=false;
+async function checkOpenInvoicePayments(){
+ if(checkingInvoicePayments||document.hidden||page!=='InvoiceEditor'||!editingInvoiceBase)return;
+ const draft=invoiceDraft,companyId=ownerProfile.companyId,start=revision;
+ const current=()=>page==='InvoiceEditor'&&invoiceDraft===draft&&ownerProfile.companyId===companyId&&revision===start;
+ const headers={'X-Company-Id':companyId,'X-FoxFix':'local'};
+ checkingInvoicePayments=true;
+ try{
+  const response=await fetch('/api/v1/invoices/'+encodeURIComponent(draft.id)+'/payments',{headers});
+  if(!response.ok||!current())return;
+  const payments=await response.json();
+  if(payments.revision===start||!current())return;
+  const snapshot=await fetch('/api/state',{headers});
+  if(!snapshot.ok)return;
+  const state=await snapshot.json();
+  if(current())reconcileInvoiceEditor(state);
+ }catch{/* The next visible check or save retries the read. */}
+ finally{checkingInvoicePayments=false}
+}
+window.addEventListener('focus',checkOpenInvoicePayments);
+document.addEventListener('visibilitychange',checkOpenInvoicePayments);
+setInterval(checkOpenInvoicePayments,10000);
+initCalendar();
+initChangeOrders();
+render();

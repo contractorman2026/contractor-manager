@@ -1,0 +1,24 @@
+[Unit]
+Description=Contractor Manager closed beta
+After=network.target
+
+[Service]
+Type=simple
+User=contractor-beta
+Group=contractor-beta
+WorkingDirectory=/opt/contractor-beta
+EnvironmentFile=/etc/contractor-beta.env
+Environment=FOXF_FIX_DATA=/var/lib/contractor-beta
+ExecStart=/opt/contractor-beta/.venv/bin/python server.py --port 8765 --no-browser
+Restart=on-failure
+RestartSec=3
+StateDirectory=contractor-beta
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

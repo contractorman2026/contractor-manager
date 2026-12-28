@@ -1,0 +1,9 @@
+beta.foxfixremodel.com {
+    basic_auth {
+        import /etc/caddy/contractor-beta-users.caddy
+    }
+
+    reverse_proxy 127.0.0.1:8765 {
+        header_up -Authorization
+    }
+}

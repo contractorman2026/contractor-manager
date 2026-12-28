@@ -1,0 +1,4 @@
+Contractor Manager 0.19.0 — Workspace Edition
+Install the signed ZIP directly using the existing 0.18.2 Launcher option 2. Do not unzip. Stop the server first. Back up the database. Select option 1 after installation.
+New: independent TypeScript workspace module, compiled JavaScript included, light/dark/system appearance, mobile collapsible navigation, refreshed spacing and controls. No database schema or business logic change. Theme is a browser-local preference, not stored in SQLite. The existing UI and translations remain; new controls are translated EN/ES/RU. React/Vite migration deferred because npm registry is unreachable in the build environment. No Node installation needed to run this release.
+Tests: 6 existing Python tests passed, TypeScript strict compilation and JavaScript syntax checks passed. Browser end-to-end testing blocked by environment policy. macOS/Safari not tested.

@@ -1,0 +1,269 @@
+"""Project and task resources scoped to the owner's active workspace."""
+import re
+import uuid
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import Field
+
+from .api_common import Name, Text, Revision, find_record, save_workspace
+from .api_v1 import contact_record
+from .billing import estimate_client
+from .project_finances import project_finances
+
+PROJECT_FIELDS = ("id", "clientId", "name", "address", "status", "start", "end", "notes")
+TASK_FIELDS = ("id", "name", "done")
+
+
+class ProjectDetails(Revision):
+    clientId: str
+    name: Name
+    address: Text = ""
+    status: Literal["Planned","In Progress","On Hold","Completed","Cancelled"] = "Planned"
+    start: str = ""
+    end: str = ""
+    notes: str = Field(default="", max_length=20000)
+
+
+class ProjectAssignment(Revision):
+    projectId: str | None = None
+
+
+class TaskDetails(Revision):
+    name: Name
+    done: bool = False
+
+
+class ChangeOrderDetails(Revision):
+    date: str
+    description: str = Field(min_length=1,max_length=20000)
+    amountCents: int = Field(gt=0,le=9007199254740991)
+    documentLanguage: Literal["en","es","ru"]
+
+
+class ChangeOrderStatus(Revision):
+    status: Literal["Sent","Approved","Declined"]
+    approvedDate: str | None = None
+
+
+def check_day(day):
+    try:
+        if date.fromisoformat(day).isoformat()!=day:
+            raise ValueError
+    except (TypeError,ValueError):
+        raise HTTPException(422,"Invalid change order date") from None
+
+
+def next_change_number(project):
+    numbers = (int(match[1]) for row in project.get("changeOrders",[])
+               if (match:=re.fullmatch(r"CO-([0-9]+)",str(row.get("number","")))))
+    return max(int(project.get("nextChangeOrder") or 1),max(numbers,default=0)+1)
+
+
+def summary(row, fields):
+    return {key:row[key] for key in fields if key in row}
+
+
+def upsert(rows, record_id, details, label):
+    try:
+        record = find_record(rows,record_id,label)
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        try:
+            canonical = str(uuid.UUID(record_id))
+        except ValueError:
+            canonical = None
+        if canonical != record_id:
+            raise HTTPException(422,"New records require a canonical UUID") from None
+        record = {"id":record_id}
+        rows.append(record)
+    record.update(details)
+    return record
+
+
+def projects_router(store, auth, *, read_finances=None):
+    router = APIRouter(prefix="/api/v1/projects")
+
+    def workspace(request, expected=None):
+        state = auth.read_state(store,request.state.identity["company_id"])
+        if expected is not None and state["revision"] != expected:
+            raise HTTPException(409,"Workspace changed; reload")
+        return state
+
+    def project(state, pid):
+        return find_record((state["data"] or {}).get("projects", []),pid,"Project")
+
+    def save(request, state):
+        return save_workspace(store,auth,request.state.identity,state["revision"],state["data"])
+
+    def editable_order(project_row,order_id):
+        order = find_record(project_row.get("changeOrders",[]),order_id,"Change order")
+        if order.get("status") not in ("Draft","Sent"):
+            raise HTTPException(409,"Change order is locked")
+        return order
+
+    def save_order(request,state,project_row):
+        return {"revision":save(request,state),"items":project_row["changeOrders"],
+                "nextChangeOrder":project_row.get("nextChangeOrder",1)}
+
+    def order_fields(body):
+        check_day(body.date)
+        fields = body.model_dump(exclude={"revision"})
+        fields["description"] = fields["description"].strip()
+        if not fields["description"]:
+            raise HTTPException(422,"Description required")
+        return fields
+
+    @router.post("/{pid}/change-orders/{order_id}",status_code=201)
+    def create_order(pid:str,order_id:uuid.UUID,body:ChangeOrderDetails,request:Request):
+        state = workspace(request,body.revision)
+        p = project(state,pid)
+        client = find_record(state["data"]["clients"],str(p.get("clientId")),"Client")
+        if any(row.get("id")==str(order_id) for proj in state["data"]["projects"] for row in proj.get("changeOrders",[])):
+            raise HTTPException(409,"Change order ID already exists")
+        n = next_change_number(p)
+        order = dict(id=str(order_id),number=f"CO-{n:04d}",status="Draft",client=client.get("name",""),
+                     address=p.get("address",""),project=p.get("name",""),
+                     companySnapshot=state["data"].get("company") or {},**order_fields(body))
+        p.setdefault("changeOrders",[]).append(order)
+        p["nextChangeOrder"]=n+1
+        return save_order(request,state,p)
+
+    @router.put("/{pid}/change-orders/{order_id}")
+    def edit_order(pid:str,order_id:str,body:ChangeOrderDetails,request:Request):
+        state = workspace(request,body.revision)
+        p = project(state,pid)
+        order = editable_order(p,order_id)
+        order.update(order_fields(body),status="Draft")
+        return save_order(request,state,p)
+
+    @router.patch("/{pid}/change-orders/{order_id}/status")
+    def set_order_status(pid:str,order_id:str,body:ChangeOrderStatus,request:Request):
+        state = workspace(request,body.revision)
+        p = project(state,pid)
+        order = editable_order(p,order_id)
+        if body.status=="Approved":
+            check_day(body.approvedDate)
+            order["approvedDate"]=body.approvedDate
+        elif body.approvedDate is not None:
+            raise HTTPException(422,"Unexpected approval date")
+        order["status"]=body.status
+        return save_order(request,state,p)
+
+    @router.delete("/{pid}/change-orders/{order_id}")
+    def delete_order(pid:str,order_id:str,request:Request,revision:int=Query(ge=0)):
+        state = workspace(request,revision)
+        p = project(state,pid)
+        order = editable_order(p,order_id)
+        p["nextChangeOrder"]=next_change_number(p)
+        p["changeOrders"].remove(order)
+        return save_order(request,state,p)
+
+    @router.get("")
+    def list_projects(request: Request, includeFinancials:bool=False):
+        state = workspace(request)
+        data = state["data"] or {}
+        items = []
+        for project_row in data.get("projects",[]):
+            item = summary(project_row,PROJECT_FIELDS)
+            if includeFinancials:
+                try:
+                    totals = project_finances(data,project_row)
+                    item["financials"] = {key:totals[key] for key in ("budgetCents","outstandingContractCents")}
+                except (KeyError,TypeError,ValueError):
+                    item["financials"] = None
+            items.append(item)
+        return {"revision":state["revision"],"items":items}
+
+    @router.get("/{pid}")
+    def get_project(pid:str, request:Request):
+        state = workspace(request)
+        return {"revision":state["revision"],"item":summary(project(state,pid),PROJECT_FIELDS)}
+
+    @router.get("/{pid}/financial-summary")
+    def financial_summary(pid:str, request:Request):
+        state = (read_finances(request.state.identity["company_id"]) if read_finances else workspace(request))
+        record = project(state,pid)
+        try:
+            return {"revision":state["revision"], **project_finances(state["data"],record)}
+        except (KeyError,TypeError,ValueError):
+            raise HTTPException(422,"Invalid historical project finances") from None
+
+    @router.put("/{pid}")
+    def put_project(pid:str, body:ProjectDetails, request:Request):
+        state = workspace(request,body.revision)
+        client = contact_record(state["data"],body.clientId)
+        try:
+            if any(date.fromisoformat(day).isoformat()!=day for day in (body.start,body.end) if day):
+                raise ValueError
+            if body.start and body.end and body.start>body.end:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422,"Invalid project dates") from None
+        rows = state["data"].setdefault("projects",[])
+        fields = body.model_dump(exclude={"revision"})
+        fields["clientId"] = client["id"]
+        existing = [p for p in rows if str(p.get("id"))==pid]
+        if existing and existing[0].get("clientId")!=client["id"]:
+            raise HTTPException(409,"Project belongs to another client")
+        item = upsert(rows,pid,fields,"Project")
+        return {"revision":save(request,state),"item":summary(item,PROJECT_FIELDS)}
+
+    @router.delete("/{pid}")
+    def delete_project(pid: str, revision: int, request: Request):
+        state = workspace(request, revision)
+        row = project(state, pid)
+        data = state["data"]
+        documents = [d for key in ("estimates", "invoices", "contracts") for d in data.get(key, [])]
+        expenses = [e for client in data["clients"] for e in client.get("expenses", [])]
+        if (row.get("changeOrders") or row.get("calendarEvents")
+                or any(str(d.get("projectId")) == pid for d in documents + expenses)):
+            raise HTTPException(409, "Project has linked records")
+        data["projects"].remove(row)
+        return {"revision": save(request, state)}
+
+    @router.put("/{pid}/assignments/{kind}/{rid}")
+    def move_record(pid: str, kind: Literal["expense","estimate","invoice","contract"],
+                    rid: str, body: ProjectAssignment, request: Request):
+        state = workspace(request, body.revision)
+        data = state["data"]
+        owner = project(state, pid)["clientId"]
+        target = project(state, body.projectId) if body.projectId else None
+        if target and target["clientId"] != owner:
+            raise HTTPException(422, "Project belongs to a different client")
+        if kind == "expense":
+            customer = contact_record(data, str(owner))
+            row = find_record(customer.get("expenses", []), rid, "Expense")
+        else:
+            row = find_record(data.get(kind+"s", []), rid, kind)
+            if estimate_client(data["clients"], row)["id"] != owner:
+                raise HTTPException(422, "Document belongs to a different client")
+            if (row.get("status") == "Signed" or row.get("changeOrderId") or
+                    any(e.get("id") == row.get("estimateId") for e in data["estimates"] if row.get("estimateId"))):
+                raise HTTPException(409, "Project is fixed by the source document")
+        row["projectId"] = target["id"] if target else ""
+        return {"revision": save(request, state)}
+
+    @router.get("/{pid}/tasks")
+    def list_tasks(pid:str, request:Request):
+        state = workspace(request)
+        rows = project(state,pid).get("tasks",[])
+        return {"revision":state["revision"],"items":[summary(row,TASK_FIELDS) for row in rows]}
+
+    @router.put("/{pid}/tasks/{tid}")
+    def put_task(pid:str, tid:str, body:TaskDetails, request:Request):
+        state = workspace(request,body.revision)
+        rows = project(state,pid).setdefault("tasks",[])
+        item = upsert(rows,tid,body.model_dump(exclude={"revision"}),"Task")
+        return {"revision":save(request,state),"item":summary(item,TASK_FIELDS)}
+
+    @router.delete("/{pid}/tasks/{tid}")
+    def delete_task(pid:str, tid:str, revision:int, request:Request):
+        state = workspace(request,revision)
+        rows = project(state,pid).get("tasks",[])
+        rows.remove(find_record(rows,tid,"Task"))
+        return {"revision":save(request,state)}
+
+    return router

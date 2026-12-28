@@ -1,0 +1,432 @@
+const calendarLabels = {
+  'Apple Account email': ['Электронная почта аккаунта Apple','Correo de la cuenta de Apple'],
+  'App-specific password': ['Пароль приложения','Contraseña específica para apps'],
+  'Generate an app-specific password in your Apple Account.': ['Создайте пароль приложения в аккаунте Apple.','Genere una contraseña específica para apps en su cuenta de Apple.'],
+  'Find calendars': ['Найти календари','Buscar calendarios'],
+  'Check your Apple Account email and app-specific password.': ['Проверьте почту аккаунта Apple и пароль приложения.','Revise el correo de su cuenta de Apple y la contraseña específica para apps.'],
+  'Choose a writable iCloud calendar.': ['Выберите календарь iCloud с правом на запись.','Elija un calendario de iCloud con permiso de escritura.'],
+  Calendar: ['Календарь','Calendario'],
+  'New appointment': ['Новая встреча','Nueva cita'],
+  'Delete appointment?': ['Удалить встречу?','¿Eliminar la cita?'],
+  'The appointment will also be removed from the linked Apple calendar on sync.': ['При синхронизации встреча также будет удалена из связанного календаря Apple.','Al sincronizar, también se eliminará la cita del calendario de Apple vinculado.'],
+  'Deletion pending': ['Удаление ожидает синхронизации','Eliminación pendiente de sincronización'],
+  Appointment: ['Встреча','Cita'],
+  Starts: ['Начало','Inicio'], Ends: ['Окончание','Fin'],
+  Month: ['Месяц','Mes'], Week: ['Неделя','Semana'], Today: ['Сегодня','Hoy'],
+  'Previous month': ['Предыдущий месяц','Mes anterior'],
+  'Next month': ['Следующий месяц','Mes siguiente'],
+  'This week': ['Эта неделя','Esta semana'],
+  'Previous week': ['Предыдущая неделя','Semana anterior'],
+  'Next week': ['Следующая неделя','Semana siguiente'],
+  'No appointments': ['Нет встреч','Sin citas'],
+  'Has appointments': ['Есть встречи','Hay citas'],
+  '+ {count} more': ['+ ещё {count}','+ {count} más'],
+  'All appointments': ['Все встречи','Todas las citas'],
+  Close: ['Закрыть','Cerrar'],
+  'Connect Apple Calendar': ['Подключить Календарь Apple','Conectar Calendario de Apple'],
+  'Sync now': ['Синхронизировать','Sincronizar ahora'],
+  Disconnect: ['Отключить','Desconectar'],
+  'Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.': [
+    'Выберите отдельный календарь iCloud. Новые встречи из него появятся без проекта. Названия, время и адреса синхронизируются в обе стороны.',
+    'Elija un calendario exclusivo de iCloud. Las citas nuevas aparecerán sin proyecto. Los títulos, horarios y direcciones se sincronizan en ambos sentidos.'],
+  'Without project': ['Без проекта','Sin proyecto'],
+  'Calendar filter': ['Фильтр встреч','Filtro de citas'],
+  'Allow full calendar access in macOS settings': ['Разрешите полный доступ к календарям в настройках macOS','Permita el acceso completo a los calendarios en macOS'],
+  'Calendar helper unavailable': ['Модуль Apple Calendar недоступен','El módulo de Apple Calendar no está disponible'],
+  'Calendar unavailable': ['Календарь недоступен','Calendario no disponible'],
+  'Used by another company': ['Календарь закреплён за другой компанией','Otra empresa usa este calendario'],
+  'Edited in both calendars': ['Встреча изменена в обоих календарях','Cita modificada en ambos calendarios'],
+  'Missing in Apple Calendar': ['Событие отсутствует в Календаре Apple','Falta en Calendario de Apple'],
+  'Keep app version': ['Оставить версию приложения','Conservar versión de la aplicación'],
+  'Use Apple version': ['Применить версию Apple','Usar versión de Apple'],
+  'Create again in Apple Calendar': ['Создать снова в Календаре Apple','Volver a crear en Calendario de Apple'],
+  'Check event in Apple Calendar': ['Проверьте событие в Календаре Apple','Revise el evento en Calendario de Apple'],
+  'Last Synced': ['Последняя синхронизация','Última sincronización'],
+  'Sync Now': ['Синхронизировать сейчас','Sincronizar ahora'],
+  Connected: ['Подключён','Conectado'],
+  Reconnect: ['Подключить заново','Volver a conectar'],
+  'Apple Calendar settings': ['Настройки Календаря Apple','Ajustes de Calendario de Apple'],
+  'Disconnect Apple Calendar?': ['Отключить Календарь Apple?','¿Desconectar Calendario de Apple?'],
+  'Existing events will remain in both calendars.': ['Существующие встречи останутся в обоих календарях.','Las citas existentes permanecerán en ambos calendarios.'],
+  'Google Calendar connection is unavailable in this version.': ['Подключение Google Calendar недоступно в этой версии.','La conexión a Google Calendar no está disponible en esta versión.'],
+  'Apple Calendar is managed by the owner of the Mac installation.': ['Календарём Apple управляет владелец локальной установки на Mac.','El propietario de la instalación en Mac administra Calendario de Apple.'],
+  'Connection unavailable': ['Подключение недоступно','Conexión no disponible'],
+  'Checking connection…': ['Проверяем подключение…','Comprobando la conexión…'],
+
+  'End must follow start': ['Окончание должно быть позже начала','El fin debe ser posterior al inicio'],
+  'Refresh and try again': ['Обновите страницу и повторите попытку','Actualice la página y vuelva a intentarlo'],
+  Completed: ['Выполнено','Completada']
+};
+function initCalendar() {
+  for (const [key,[ru,es]] of Object.entries(calendarLabels)) {dict[key]=ru; spanish[key]=es;}
+}
+const compactCalendar = matchMedia('(max-width: 580px)');
+let calendarView = compactCalendar.matches ? 'week' : 'month';
+compactCalendar.addEventListener('change',()=>{if(page==='Calendar')renderCalendar();});
+let calendarFocus = new Date();
+let onlyUnassigned = false;
+function calendarDate(date) {
+  const pad = n => String(n).padStart(2,'0');
+  return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'T'+pad(date.getHours())+':'+pad(date.getMinutes());
+}
+function calendarRow(project,event) {
+  const edit=`<button class="secondary" data-project="${esc(project?.id)}" data-event="${esc(event.id)}"
+    onclick="appointmentForm(this.dataset.project,this.dataset.event)">${t('Edit')}</button>`;
+  const start=new Date(event.start*1000);
+  const end=new Date(event.end*1000);
+  const timeOptions={hour:'numeric',minute:'2-digit'};
+  if(start.toDateString()!==end.toDateString())Object.assign(timeOptions,{month:'short',day:'numeric'});
+  const time=new Intl.DateTimeFormat(lang,timeOptions).formatRange(start,end);
+  return `<div class="panel cal-agenda-event">
+    <div class="cal-agenda-event-details">
+      <strong>${esc(event.title)}</strong>
+      <span>${esc(time)}</span>
+      ${event.address?`<span class="muted">${esc(event.address)}</span>`:''}
+      ${project?`<span class="muted">${esc(project.name)}</span>`:''}
+    </div>
+    ${edit}
+  </div>`;
+}
+const appointmentVersions=new WeakMap();
+function trackAppointmentVersions(data,versions={}){
+  for(const container of [data,...(data.projects||[])]){
+    for(const event of container.calendarEvents||[])appointmentVersions.set(event,versions[event.id]);
+  }
+}
+function writeAppointment(event,projectId,expected,version,requestKey){
+  const {title,start,end,address,done,timeZone}=event;
+  return writeResource('PUT','appointments/'+encodeURIComponent(event.id),
+    {title,start,end,address,done,timeZone,projectId:projectId||null},expected,version,requestKey);
+}
+function projectCalendar(p) {
+  return `<button data-project="${esc(p.id)}" onclick="appointmentForm(this.dataset.project)">${t('New appointment')}</button>`+
+    [...(p.calendarEvents||[])].sort((a,b)=>a.start-b.start).map(e=>calendarRow(p,e)).join('');
+}
+function appointmentForm(projectId,eventId,selectedDay) {
+  const expected=revision;
+  const available=projects().filter(projectOwner);
+  const project=available.find(p=>p.id===projectId);
+  const source=project||db;
+  const old=source.calendarEvents?.find(e=>e.id===eventId);
+  const appointmentId=old?.id||crypto.randomUUID();
+  const requestKey=crypto.randomUUID();
+  const now = new Date();
+  const day = selectedDay ? new Date(selectedDay+'T12:00') : page==='Calendar' ? calendarFocus : now;
+  const sameDay = day.toDateString()===now.toDateString();
+  now.setFullYear(day.getFullYear(),day.getMonth(),day.getDate());
+  now.setHours(sameDay ? Math.min(now.getHours()+1,23) : 9,0,0,0);
+  const start=old?old.start:now.getTime()/1000, end=old?old.end:start+3600;
+  foxDialog(old?'Appointment':'New appointment',`<form id="calForm">
+    <label>${t('Project')}<select id="calProject"><option value="">${t('Without project')}</option>${available.map(p=>`<option value="${esc(p.id)}" ${p===project?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label>${t('Appointment')}<input id="calTitle" required maxlength="300" value="${esc(old?.title||'')}"></label>
+    <label>${t('Starts')}<input id="calStart" required type="datetime-local" value="${calendarDate(new Date(start*1000))}"></label>
+    <label>${t('Ends')}<input id="calEnd" required type="datetime-local" value="${calendarDate(new Date(end*1000))}"></label>
+    <label>${t('Address')}<input id="calAddress" maxlength="1000" value="${esc(old?.address??project?.address??'')}"></label></form>`,'Save',()=>{
+      if (!$('calForm').reportValidity()) return false;
+      const timestamp=(input,original)=>{
+        const value=input.value;
+        if (calendarDate(new Date(original*1000))===value) return original;
+        const date=new Date(value);
+        return calendarDate(date)===value?date.getTime()/1000:NaN;
+      };
+      const from=timestamp($('calStart'),start), to=timestamp($('calEnd'),end);
+      if (!(to>from)) {alert(t('End must follow start'));return false;}
+      const target=available.find(p=>p.id===$('calProject').value)||db;
+      const event={...old,id:appointmentId,title:$('calTitle').value.trim(),address:$('calAddress').value.trim(),start:from,end:to,done:old?.done||false};
+      if (!event.title) {$('calTitle').value='';$('calForm').reportValidity();return false;}
+      if(!old?.timeZone || from!==old.start || to!==old.end)event.timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if(!writeAppointment(event,target===db?null:target.id,expected,appointmentVersions.get(old),requestKey))return false;
+      render();
+    },false,{focusTitle:true});
+  if(old) {
+    const remove=document.createElement('button');
+    remove.type='button';remove.className='danger delete-control';remove.id='calDelete';
+    remove.setAttribute('aria-label',t('Delete'));remove.innerHTML=deleteControlContent(t('Delete'));
+    $('foxCancel').parentElement.prepend(remove);
+    remove.onclick=()=>confirmAppointmentDeletion(old);
+  }
+  $('calForm').onsubmit=e=>{e.preventDefault();$('foxConfirm').click();};
+  $('calProject').onchange=e=>{if(!$('calAddress').value) $('calAddress').value=available.find(p=>p.id===e.target.value)?.address||'';};
+}
+function confirmAppointmentDeletion(event) {
+  const expected=revision;
+  const body=`<p><strong>${esc(event.title)}</strong><br>${esc(new Date(event.start*1000).toLocaleString(lang))}</p>
+    <p>${t('The appointment will also be removed from the linked Apple calendar on sync.')}</p>`;
+  foxDialog('Delete appointment?',body,'Delete',()=>{
+    if(!writeResource('DELETE','appointments/'+encodeURIComponent(event.id),{},expected,appointmentVersions.get(event)))return false;
+    render();
+    if(ownerProfile.icloudCalendarAccess||ownerProfile.localCalendarAccess!==false)calendarAction('sync',{});
+    return true;
+
+  },true);
+}
+function moveCalendar(change) {
+  if (change===0) calendarFocus=new Date();
+  else if (calendarView==='month') calendarFocus=new Date(calendarFocus.getFullYear(),calendarFocus.getMonth()+change,1);
+  else calendarFocus.setDate(calendarFocus.getDate()+change*7);
+  renderCalendar();
+}
+function calendarDayAfter(day,offset) {
+  return new Date(day.getFullYear(),day.getMonth(),day.getDate()+offset);
+}
+function calendarDayRows(rows,day) {
+  const end=calendarDayAfter(day,1).getTime()/1000;
+  return rows.filter(({e})=>e.start<end && e.end>day.getTime()/1000);
+}
+const calendarCellLimit=3;
+
+function calendarRows() {
+  const unassigned=(db.calendarEvents||[]).map(e=>({p:null,e}));
+  const assigned=onlyUnassigned?[]:projects().filter(projectOwner).flatMap(p=>(p.calendarEvents||[]).map(e=>({p,e})));
+  return unassigned.concat(assigned).sort((a,b)=>a.e.start-b.e.start);
+}
+
+function openCalendarDay(date) {
+  const day=new Date(date+'T00:00');
+  const plans=calendarDayRows(calendarRows(),day);
+  const dialog=document.createElement('dialog');
+  dialog.className='fox-dialog cal-day-panel';
+  dialog.setAttribute('aria-labelledby','cal-day-panel-title');
+  dialog.innerHTML=`<header class="cal-day-panel-heading">
+    <h2 id="cal-day-panel-title">${esc(day.toLocaleDateString(lang,{dateStyle:'full'}))}</h2>
+    <button type="button" class="secondary cal-day-panel-close" aria-label="${esc(t('Close'))}" autofocus>×</button>
+  </header>
+  <div class="cal-day-panel-list">${plans.map(({p,e})=>calendarRow(p,e)).join('')}</div>`;
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.querySelector('.cal-day-panel-close').onclick=()=>dialog.close();
+  dialog.addEventListener('click',event=>{
+    if(event.target.closest('button[data-event]'))dialog.close();
+  },true);
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function calendarGrid(rows,start,end,monthStart) {
+  const today=new Date().toDateString();
+  const headers=Array.from({length:7},(_,i)=>`<th scope="col">${esc(calendarDayAfter(start,i).toLocaleDateString(lang,{weekday:'short'}))}</th>`).join('');
+  let weeks='';
+  for(let week=start;week<end;week=calendarDayAfter(week,7)) {
+    let cells='';
+    for(let i=0;i<7;i++) {
+      const day=calendarDayAfter(week,i);
+      const current=day.toDateString()===today;
+      const date=calendarDate(day).slice(0,10);
+      const label=t('New appointment')+' · '+day.toLocaleDateString(lang,{dateStyle:'full'});
+      const plans=calendarDayRows(rows,day);
+      const hiddenCount=plans.length-calendarCellLimit;
+      const chips=plans.slice(0,calendarCellLimit).map(({p,e})=>{
+        const start=new Date(e.start*1000);
+        const time=start<day?'↳':start.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'});
+        const detail=time+' · '+e.title+' · '+(p?.name||t('Without project'));
+        return `<button class="cal-chip" data-event="${esc(e.id)}" data-project="${esc(p?.id)}"
+          title="${esc(detail)}" aria-label="${esc(detail)}"
+          onclick="appointmentForm(this.dataset.project,this.dataset.event)"><span class="cal-chip-time">${esc(time)}</span> <span class="cal-chip-title">${esc(e.title)}</span></button>`;
+      }).join('');
+      const more=hiddenCount>0?`<button type="button" class="cal-more" data-date="${date}"
+        aria-haspopup="dialog" aria-label="${esc(t('All appointments')+' · '+day.toLocaleDateString(lang,{dateStyle:'full'}))}"
+        onclick="openCalendarDay(this.dataset.date)">${esc(t('+ {count} more').replace('{count}',hiddenCount))}</button>`:'';
+      cells+=`<td class="${monthStart && day.getMonth()!==monthStart.getMonth()?'cal-adjacent':''}"><button class="cal-date" data-date="${date}" title="${esc(label)}" aria-label="${esc(label)}" ${current?'aria-current="date"':''} onclick="appointmentForm(null,null,this.dataset.date)">${day.getDate()}</button>${chips}${more}</td>`;
+    }
+    weeks+='<tr>'+cells+'</tr>';
+  }
+  return `<div class="cal-frame"><table class="cal-month${monthStart?'':' cal-week'}" aria-labelledby="cal-period"><thead><tr>${headers}</tr></thead><tbody>${weeks}</tbody></table></div>`;
+}
+function selectCalendarDay(date,showAppointments=false) {
+  calendarFocus=new Date(date+'T12:00');
+  renderCalendar();
+  document.querySelector(`[data-calendar-day="${date}"]`)?.focus({preventScroll:true});
+  if(showAppointments)openCalendarDay(date);
+}
+function mobileCalendar(rows,start,end,monthStart) {
+  const focusedDate=calendarFocus.toDateString();
+  const today=new Date().toDateString();
+  const longDate=new Intl.DateTimeFormat(lang,{dateStyle:'full'});
+  const weekday=new Intl.DateTimeFormat(lang,{weekday:'short'});
+  const headers=Array.from({length:7},(_,i)=>`<span>${esc(weekday.format(calendarDayAfter(start,i)))}</span>`).join('');
+  const weeks=[];
+  for(let week=start;week<end;week=calendarDayAfter(week,7)){
+    const days=Array.from({length:7},(_,i)=>{
+      const day=calendarDayAfter(week,i);
+      const date=calendarDate(day).slice(0,10);
+      const count=calendarDayRows(rows,day).length;
+      const hiddenCount=monthStart?Math.max(0,count-calendarCellLimit):0;
+      const label=longDate.format(day)+(hiddenCount?' · '+t('All appointments'):count?' · '+t('Has appointments'):'');
+      const adjacent=monthStart && day.getMonth()!==monthStart.getMonth();
+      return `<button type="button" class="cal-day-picker${adjacent?' cal-day-other':''}" data-calendar-day="${date}"
+        aria-label="${esc(label)}" aria-pressed="${day.toDateString()===focusedDate}"
+        ${day.toDateString()===today?'aria-current="date"':''} ${hiddenCount?'aria-haspopup="dialog"':''}
+        onclick="selectCalendarDay(this.dataset.calendarDay,${hiddenCount>0})">
+        <span class="cal-day-number">${day.getDate()}</span>${hiddenCount?`<span class="cal-day-more" aria-hidden="true">+${new Intl.NumberFormat(lang,{notation:'compact'}).format(hiddenCount)}</span>`:count?'<span class="cal-day-dot" aria-hidden="true"></span>':''}</button>`;
+    });
+    weeks.push(`<div class="cal-day-grid">${days.join('')}</div>`);
+  }
+  const selectedDate=calendarDate(calendarFocus).slice(0,10);
+  const selectedPlans=calendarDayRows(rows,calendarDayAfter(calendarFocus,0));
+  return `<div class="cal-compact"><div class="cal-day-grid cal-day-headings" aria-hidden="true">${headers}</div>
+    ${weeks.join('')}</div>
+    <section class="cal-agenda" aria-labelledby="cal-agenda-date">
+      <div class="top"><h3 id="cal-agenda-date">${esc(longDate.format(calendarFocus))}</h3>
+        <button type="button" class="cal-add" data-date="${selectedDate}" aria-label="${esc(t('New appointment'))}"
+          onclick="appointmentForm(null,null,this.dataset.date)"><span aria-hidden="true">+</span></button></div>
+      ${selectedPlans.map(({p,e})=>calendarRow(p,e)).join('')||`<p class="muted">${t('No appointments')}</p>`}
+    </section>`;
+}
+function renderCalendar() {
+  const month=calendarView==='month';
+  const monthStart=month?new Date(calendarFocus.getFullYear(),calendarFocus.getMonth(),1):null;
+  const anchor=monthStart||calendarFocus;
+  const start=calendarDayAfter(anchor,-anchor.getDay());
+  const end=month?new Date(anchor.getFullYear(),anchor.getMonth()+1,1):calendarDayAfter(start,7);
+  const rows=calendarRows();
+  const period=month?anchor.toLocaleDateString(lang,{month:'long',year:'numeric'}):
+    new Intl.DateTimeFormat(lang,{month:'short',day:'numeric',year:'numeric'}).formatRange(start,calendarDayAfter(end,-1));
+  const compact=compactCalendar.matches;
+  const content=compact?mobileCalendar(rows,start,end,monthStart):calendarGrid(rows,start,end,monthStart);
+  const previous=t(month?'Previous month':'Previous week'),next=t(month?'Next month':'Next week');
+  $('app').innerHTML=`<div class="top"><h1>${t('Calendar')}</h1>${compact?'':`<button onclick="appointmentForm()">${t('New appointment')}</button>`}</div>
+    <div class="cal-toolbar"><h2 id="cal-period">${esc(period)}</h2>
+      <div class="cal-controls">
+        <div class="cal-period-controls">
+          <button type="button" class="secondary cal-arrow" aria-label="${previous}" title="${previous}" onclick="moveCalendar(-1)"><span aria-hidden="true">‹</span></button>
+          <button type="button" class="secondary" onclick="moveCalendar(0)">${t('Today')}</button>
+          <button type="button" class="secondary cal-arrow" aria-label="${next}" title="${next}" onclick="moveCalendar(1)"><span aria-hidden="true">›</span></button>
+        </div>
+      </div>
+      <div class="cal-view-controls">${['week','month'].map(view=>`<button type="button" data-view="${view}" aria-pressed="${calendarView===view}" onclick="calendarView=this.dataset.view;renderCalendar()">${t(view==='month'?'Month':'Week')}</button>`).join('')}</div>
+    </div>
+    <div class="cal-filter">
+      <select id="calendarFilter" aria-label="${t('Calendar filter')}" onchange="setCalendarFilter(this.value)">
+        <option value="all" ${onlyUnassigned?'':'selected'}>${t('All appointments')}</option>
+        <option value="unassigned" ${onlyUnassigned?'selected':''}>${t('Without project')}</option>
+      </select>
+    </div>
+    ${content}<div id="calendarLink"></div>`;
+  calendarStatus();
+}
+function setCalendarFilter(value) {
+  onlyUnassigned=value==='unassigned';
+  renderCalendar();
+  $('calendarFilter').focus({preventScroll:true});
+}
+async function calendarAPI(path,body) {
+  const response=await fetch('/api/calendar/'+path,{method:body===undefined?'GET':'POST',headers:{'X-Company-Id':ownerProfile.companyId,'X-FoxFix':'local','Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json();if(!response.ok)throw Error(data.detail||'failed');return data;
+}
+function calendarMessage(code) {
+  if(code==='icloud_credentials')return t('Check your Apple Account email and app-specific password.');
+  if(code==='icloud_calendar')return t('Choose a writable iCloud calendar.');
+  return t(({delete_pending:'Deletion pending',permission:'Allow full calendar access in macOS settings',no_helper:'Calendar helper unavailable',in_use:'Used by another company',conflict:'Edited in both calendars',missing:'Missing in Apple Calendar',retry:'Refresh and try again',unsupported:'Check event in Apple Calendar',ambiguous:'Check event in Apple Calendar'})[code]||'Calendar unavailable');
+}
+function calendarSettings(status) {
+  const lastSynced=status.synced ? new Date(status.synced*1000).toLocaleString(lang) : '—';
+  foxDialog('Apple Calendar settings',
+    `<p>${esc(status.name)}</p><p>${esc(t('Last Synced'))} · ${esc(lastSynced)}</p>
+    <div class="form-actions"><button type="button" id="disconnectApple" class="danger">${t('Disconnect')}</button></div>`,
+    'Sync Now',()=>calendarAction('sync',{}));
+  $('foxConfirm').disabled=status.connection!=='connected';
+  $('disconnectApple').onclick=()=>foxDialog('Disconnect Apple Calendar?',
+    `<p>${t('Existing events will remain in both calendars.')}</p>`,
+    'Disconnect',()=>calendarAction('connection',{calendar:null}),true);
+}
+function renderAppleConnection(host,status) {
+  const connected=status.connection==='connected';
+  const reconnect=status.connection==='reconnect';
+  const settings=t('Apple Calendar settings');
+  host.innerHTML=`<div class="top"><strong>Apple Calendar</strong><div class="row">
+    ${connected?`<span class="calendar-connected" role="status">${t('Connected')}</span>`:''}
+    ${status.enabled?`<button type="button" class="secondary calendar-gear" id="appleSettings"
+      aria-label="${esc(settings)}" title="${esc(settings)}">⚙</button>`:''}
+    </div></div>
+    ${status.name&&status.enabled?`<p class="muted">${esc(status.name)}</p>`:''}
+    ${status.connection==='disconnected'||reconnect?`<div class="form-actions">
+      <button type="button" id="appleConnect">${t(reconnect?'Reconnect':'Connect Apple Calendar')}</button></div>`:''}
+    ${status.connection==='unavailable'?`<p role="status">${t('Connection unavailable')}</p>`:''}`;
+  if($('appleConnect'))$('appleConnect').onclick=()=>ownerProfile.icloudCalendarAccess
+    ? enterICloudCredentials(reconnect) : chooseCalendar(reconnect);
+  if($('appleSettings'))$('appleSettings').onclick=()=>calendarSettings(status);
+  if(status.error) {
+    const message=document.createElement('p');
+    message.className='muted';message.textContent=calendarMessage(status.error);
+    host.append(message);
+  }
+}
+async function calendarStatus() {
+  const host=$('calendarLink');if(!host)return;
+  const available=ownerProfile.icloudCalendarAccess||ownerProfile.localCalendarAccess!==false;
+  host.innerHTML=`<section class="panel" id="appleConnection"><strong>Apple Calendar</strong>
+    <p role="status">${t(!available
+       ?'Apple Calendar is managed by the owner of the Mac installation.':'Checking connection…')}</p></section>
+    <section class="panel" id="googleConnection"><strong>Google Calendar</strong>
+    <p class="muted">${t('Google Calendar connection is unavailable in this version.')}</p></section>`;
+  if(!available)return;
+  const apple=$('appleConnection');
+  try {
+    const status=await calendarAPI('status');
+    if(!apple.isConnected)return;
+    renderAppleConnection(apple,status);
+    for(const [id,issue] of Object.entries(status.enabled?status.issues:{})) {
+      const e=[db,...projects()].flatMap(p=>p.calendarEvents||[]).find(e=>e.id===id);if(!e)continue;
+      const row=document.createElement('p');row.textContent=e.title+' · '+calendarMessage(issue);
+      const alternative=status.alternatives[id];
+      if(alternative) row.append(document.createTextNode(' · Apple: '+alternative.title+' · '+alternative.address+' · '+new Date(alternative.start*1000).toLocaleString(lang)+' – '+new Date(alternative.end*1000).toLocaleString(lang)));
+      const choices=issue==='conflict'?[['local','Keep app version'],['apple','Use Apple version']]:issue==='missing'?[['recreate','Create again in Apple Calendar']]:[];
+      for(const [choice,label] of choices) {
+        const b=document.createElement('button');b.textContent=t(label);b.onclick=()=>calendarAction('resolve',{id,choice,revision,token:status.tokens[id]});row.append(' ',b);
+      }
+      apple.append(row);
+    }
+  } catch(error) {
+    if(apple.isConnected)renderAppleConnection(apple,{connection:'unavailable',error:error.message});
+  }
+}
+function enterICloudCredentials(reconnect) {
+  const action=reconnect?'Reconnect':'Connect Apple Calendar';
+  const dialog=foxDialog(action,`<form id="icloudCredentials" class="grid">
+    <p><a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">${esc(t('Generate an app-specific password in your Apple Account.'))}</a></p>
+    <label>${esc(t('Apple Account email'))}<input name="email" type="email" maxlength="254" autocapitalize="off" spellcheck="false" required></label>
+    <label>${esc(t('App-specific password'))}<input name="password" type="password" autocomplete="off" maxlength="19" required></label>
+    <p role="status" id="icloudFeedback" hidden></p></form>`,
+    'Find calendars',null,false,{focusTitle:true,form:'icloudCredentials'});
+  const form=$('icloudCredentials'), confirm=$('foxConfirm'), feedback=$('icloudFeedback');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(confirm.disabled)return;
+    const credentials={email:form.elements.email.value.trim(),password:form.elements.password.value.trim()};
+    const company=ownerProfile.companyId;
+    confirm.disabled=true;
+    feedback.hidden=true;
+    try {
+      const calendars=await calendarAPI('calendars',credentials);
+      if(dialog.open&&page==='Calendar'&&ownerProfile.companyId===company)
+        showCalendarChoices(action,calendars,credentials);
+    } catch(error) {
+      feedback.textContent=calendarMessage(error.message);
+      feedback.hidden=false;
+      confirm.disabled=false;
+    }
+  };
+}
+function showCalendarChoices(action,calendars,credentials) {
+  if(!calendars.length)throw Error(credentials?'icloud_calendar':'unavailable');
+  foxDialog(action,`<p>${t('Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.')}</p>
+    <select id="appleCalendar" aria-label="${esc(t('Apple Calendar settings'))}">${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
+    action,()=>calendarAction('connection',{...credentials,calendar:$('appleCalendar').value}),false,{focusTitle:true});
+}
+async function chooseCalendar(reconnect=false) {
+  try {
+    const calendars=await calendarAPI('calendars',{});if(page!=='Calendar')return;
+    showCalendarChoices(reconnect?'Reconnect':'Connect Apple Calendar',calendars);
+  } catch(error){alert(calendarMessage(error.message));}
+}
+async function calendarAction(path,body) {
+  try {await calendarAPI(path,body);if(path==='resolve'||(path==='connection'&&body.calendar))await calendarAPI('sync',{});}
+  catch(error){alert(calendarMessage(error.message));}
+  if(calendarIsOpen()&&!$('foxDialog')?.open)refreshCalendar();
+}
+function calendarIsOpen() {
+  return page==='Calendar'||(page==='ProjectCard'&&projectTab==='Calendar');
+}
+function refreshCalendar() {
+  const state=api('GET');if(state.data&&state.revision!==revision){db=state.data;revision=state.revision;}render();
+}
+setInterval(()=>{if(calendarIsOpen()&&!document.hidden&&!$('foxDialog'))refreshCalendar();},60000);
