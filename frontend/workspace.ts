@@ -45,7 +45,7 @@ type Theme = 'light' | 'dark';
   const preferences=document.querySelector('.workspace-preferences');
   const host=preferences||document.createElement('div');
   if(!preferences)host.className='workspace-tools noprint';
-  host.append(toggle);
+  host.insertBefore(toggle,host.querySelector('#companyQuickSwitch'));
   const drawer=document.createElement('dialog');
   drawer.id='workspace-drawer';
   const close=document.createElement('button');

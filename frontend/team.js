@@ -43,6 +43,9 @@ async function renderProjectTeam(pid){const w=teamText(), panel=$('projectTeamPa
 
 // Persistent workspace selector, accessible from every page (including mobile).
 let quickCompanies=null, quickCompanyLoading=false;
+function quickCompanyLabel(){
+ return ({en:'Switch company',ru:'Сменить компанию',es:'Cambiar de empresa'})[lang]||'Switch company';
+}
 async function refreshCompanySwitcher(){
  const host=document.getElementById('companyQuickSwitch');
  if(!host)return;
@@ -51,18 +54,33 @@ async function refreshCompanySwitcher(){
   quickCompanyLoading=true;
   try{quickCompanies=await teamApi('companies');}catch{ return; }finally{quickCompanyLoading=false;}
  }
+ if(quickCompanies.length<2){host.hidden=true;return;}
+ const label=quickCompanyLabel();
+ host.hidden=false;
+ host.innerHTML=`<button id="quickCompanyButton" type="button" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label+': '+company().name)}"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V4h10v17M15 10h4v11M8 7h4M8 11h4M8 15h4M9 21v-3h2v3"/></svg></button>`;
+ host.querySelector('button').onclick=openQuickCompanyDialog;
+}
+function openQuickCompanyDialog(){
+ if(!quickCompanies||quickCompanies.length<2)return;
  const w=teamWords[lang]||teamWords.en;
  const active=ownerProfile.companyId;
- if(quickCompanies.length<2){host.hidden=true;return;}
- host.hidden=false;
- host.innerHTML=`<label for="quickCompany">${esc(w[22])}</label><select id="quickCompany">${quickCompanies.map(c=>`<option value="${esc(c.id)}" ${c.id===active?'selected':''}>${esc(c.id===active?company().name:c.name)}</option>`).join('')}</select>`;
- const select=host.querySelector('select');
- select.onchange=async()=>{
+ const label=quickCompanyLabel();
+ const dlg=foxDialog(label,`<form id="quickCompanyForm">
+  <p class="muted">${esc(w[22])}: <strong>${esc(company().name)}</strong></p>
+  <label for="quickCompany">${esc(label)}</label>
+  <select id="quickCompany" required>${quickCompanies.map(c=>`<option value="${esc(c.id)}" ${c.id===active?'selected':''}>${esc(c.id===active?company().name:c.name)}</option>`).join('')}</select>
+  <p class="muted">${esc(w[23])}</p>
+  <p id="quickCompanyError" role="alert" hidden></p>
+ </form>`,w[4],null,false,{form:'quickCompanyForm',focusTitle:true});
+ const select=$('quickCompany'),confirmButton=$('foxConfirm'),error=$('quickCompanyError');
+ $('quickCompanyForm').onsubmit=async event=>{
+  event.preventDefault();
+  if(confirmButton.disabled)return;
   const id=select.value;
-  if(id===active)return;
-  if(!confirm(w[23])){select.value=active;return;}
-  select.disabled=true;
+  if(id===active){dlg.close();return;}
+  if(!quickCompanies.some(c=>c.id===id))return;
+  confirmButton.disabled=true;select.disabled=true;error.hidden=true;
   try{await teamApi('switch',{id});location.replace('/');}
-  catch{select.disabled=false;select.value=active;alert(w[18]);}
+  catch{confirmButton.disabled=false;select.disabled=false;error.hidden=false;error.textContent=w[18];}
  };
 }

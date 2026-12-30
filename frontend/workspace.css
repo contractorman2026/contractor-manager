@@ -630,7 +630,7 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
 .workspace-preferences {
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:6px;
   margin-top:16px;
 }
 .workspace-preferences label {
@@ -643,15 +643,18 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
   white-space:nowrap;
 }
 .workspace-preferences select {
-  flex:0 0 68px;
+  flex:0 1 68px;
   width:68px;
-  min-width:0;
+  min-width:54px;
   height:36px;
   margin:0;
-  padding:0 8px;
+  padding:0 22px 0 8px;
+  appearance:none;
+  -webkit-appearance:none;
   border:1px solid #40536b;
   border-radius:8px;
-  background:#25384e;
+  background:#25384e url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cbd5e1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 7px center;
+  background-size:12px;
   color:#fff;
   font-size:13px;
   font-weight:600;
@@ -660,8 +663,9 @@ button#workspace-theme {
   display:inline-flex;
   align-items:center;
   justify-content:space-between;
-  flex:0 0 80px;
+  flex:0 1 80px;
   width:80px;
+  min-width:60px;
   height:36px;
   min-height:36px;
   margin:0;
@@ -679,7 +683,8 @@ aside button#workspace-theme {
 #workspace-theme span {
   display:grid;
   place-items:center;
-  width:34px;
+  flex:1 1 34px;
+  min-width:0;
   height:28px;
   border-radius:14px;
 }
@@ -697,8 +702,31 @@ aside button#workspace-theme {
   #workspace-theme span { height:36px; border-radius:18px; }
   button#workspace-theme { border-radius:22px; }
 }
-.company-quick-switch { margin-inline-start: 248px; padding: 12px clamp(18px,3vw,42px) 0; max-width: 700px; }
-.company-quick-switch select { max-width: 440px; min-height: 40px; }
+/* Company button uses the same control row and is absent for a single business. */
+.company-quick-switch { flex:0 0 36px; }
+.company-quick-switch[hidden] { display:none; }
+#quickCompanyButton {
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
+  min-height:36px;
+  padding:0;
+  margin:0;
+  border:1px solid #40536b;
+  border-radius:8px;
+  background:#25384e;
+  color:#cbd5e1;
+}
+#quickCompanyButton:hover { background:#30445e; color:white; }
+#quickCompanyButton svg { display:block; }
+@media (max-width:750px), (pointer:coarse) {
+  .company-quick-switch { flex-basis:44px; }
+  #quickCompanyButton { width:44px; height:44px; min-height:44px; }
+}
+@media (min-width:901px) and (max-width:1024px) and (pointer:coarse) {
+  aside { padding-inline:12px; }
+}
 /* A single aligned action group, with theme-aware tones and touch-sized targets. */
 .clients-table td.contact-actions { min-width:0; }
 .contact-action-group {
@@ -748,8 +776,6 @@ button.secondary.client-delete-button {
   #clientResults td.contact-actions { display:block; }
   .contact-action-group { justify-content:flex-start; flex-wrap:wrap; width:auto; margin-inline-start:0; }
 }
-@media screen and (min-width: 751px) and (max-width: 1024px) { .company-quick-switch { margin-inline-start:200px; } }
-@media screen and (max-width: 750px), screen and (max-width: 900px) and (pointer:coarse) { .company-quick-switch { margin-inline-start:0; padding-inline:16px; } }
 @media screen and (max-width: 710px) {
  #clientResults td:not(.contact-actions) { display:flex; flex-wrap:wrap; gap:4px 8px; min-width:0; }
  #clientResults .contact-field-label { flex:0 0 auto; margin:0; }
