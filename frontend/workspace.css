@@ -631,15 +631,60 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
 .workspace-preferences select { background: #25384e; color: white; border-color: #40536b; }
 .company-quick-switch { margin-inline-start: 248px; padding: 12px clamp(18px,3vw,42px) 0; max-width: 700px; }
 .company-quick-switch select { max-width: 440px; min-height: 40px; }
-.client-edit-icon { display:inline-grid; place-items:center; width:44px; min-width:44px; padding:0; vertical-align:middle; }
-.clients-table td.contact-actions { min-width:0; white-space:nowrap; }
-.clients-table td.contact-actions button { display:inline-flex; align-items:center; vertical-align:middle; }
+/* A single aligned action group, with theme-aware tones and touch-sized targets. */
+.clients-table td.contact-actions { min-width:0; }
+.contact-action-group {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  flex-wrap:nowrap;
+  width:max-content;
+  margin-inline-start:auto;
+}
+.contact-action-group > button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+  min-height:44px;
+  height:44px;
+  border-radius:8px;
+  margin:0;
+  padding:0 12px;
+  white-space:nowrap;
+  line-height:1.2;
+}
+.contact-action-group > .client-action-icon {
+  width:44px;
+  min-width:44px;
+  padding:0;
+  border:1px solid var(--line);
+}
+.contact-action-group > .client-action-icon svg {
+  display:block;
+  flex:none;
+  width:20px;
+  height:20px;
+}
+button.secondary.client-delete-button {
+  background:var(--soft);
+  color:var(--danger);
+}
+@media (hover:hover) {
+  .contact-action-group > .client-open-button:hover { filter:brightness(1.12); }
+  .contact-action-group > .client-action-icon:hover { background:var(--paper); border-color:var(--sub); }
+  button.secondary.client-delete-button:hover { border-color:var(--danger); color:var(--danger); }
+}
+@media screen and (max-width:900px) {
+  #clientResults td.contact-actions { display:block; }
+  .contact-action-group { justify-content:flex-start; flex-wrap:wrap; width:auto; margin-inline-start:0; }
+}
 @media screen and (min-width: 751px) and (max-width: 1024px) { .company-quick-switch { margin-inline-start:200px; } }
 @media screen and (max-width: 750px), screen and (max-width: 900px) and (pointer:coarse) { .company-quick-switch { margin-inline-start:0; padding-inline:16px; } }
 @media screen and (max-width: 710px) {
  #clientResults td:not(.contact-actions) { display:flex; flex-wrap:wrap; gap:4px 8px; min-width:0; }
  #clientResults .contact-field-label { flex:0 0 auto; margin:0; }
  #clientResults .contact-field-value { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
- #clientResults .contact-actions { flex-wrap:nowrap; align-items:center; }
 }
 @media print { .company-quick-switch { display:none!important; } }
