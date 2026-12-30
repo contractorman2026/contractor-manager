@@ -904,6 +904,59 @@ class ContactApiTests(unittest.TestCase):
         self.assertEqual([row["amount"] for row in data["invoices"]],["1.00","0.01"])
         self.assertEqual(data["projects"][0]["nextChangeOrder"],4)
 
+    def test_expense_receipt_upload_download_and_company_scope(self):
+        from uuid import uuid4
+        from io import BytesIO
+        from zipfile import ZipFile
+        import json
+        eid=str(uuid4())
+        base="/api/v1/expenses/"+eid
+        self.owner.put(base,headers=self.legacy,json=dict(revision=1,clientId="same",amountCents=2500,
+                 category="materials",date="2026-12-30",description="Synthetic")).raise_for_status()
+        url=base+"/receipt"
+        h=self.legacy|{"Content-Type":"application/pdf"}
+        payload=b"%PDF-1.4\nFake receipt"
+        self.assertEqual(self.owner.put(url+"?revision=1",headers=h,content=payload).status_code,409)
+        self.assertEqual(self.owner.put(url+"?revision=2",headers=h,content=b"bad").status_code,422)
+        self.owner.put(url+"?revision=2",headers=h,content=payload).raise_for_status()
+        self.assertEqual(self.owner.get(url,headers=self.legacy).content,payload)
+        self.assertEqual(self.owner.put(url+"?revision=2",headers=h,content=payload+b"!").status_code,409)
+        export=self.owner.get("/api/v1/account/export",headers=self.legacy)
+        with ZipFile(BytesIO(export.content)) as archive:
+            metadata=json.loads(archive.read("legacy/workspace.json"))
+            self.assertEqual(archive.read("legacy/"+metadata["expenseReceipts"][eid]),payload)
+        other=self.owner.post("/api/v1/companies",headers=self.legacy,json={"name":"Other"}).json()["id"]
+        self.owner.post("/api/v1/companies/switch",headers=self.legacy,json={"id":other}).raise_for_status()
+        self.assertEqual(self.owner.get(url,headers={"X-Company-Id":other}).status_code,404)
+        self.owner.post("/api/v1/companies/switch",headers={"X-Company-Id":other},json={"id":"legacy"}).raise_for_status()
+        self.owner.delete(url+"?revision=2",headers=self.legacy).raise_for_status()
+        self.assertEqual(self.owner.get(url,headers=self.legacy).status_code,404)
+
+    def test_approved_unbilled_change_order_reopens_preserving_history(self):
+        from uuid import uuid4
+        self.data["projects"]=[dict(id="p",clientId="same",name="Room")]
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        oid=str(uuid4())
+        url="/api/v1/projects/p/change-orders/"+oid
+        fields=dict(date="2026-12-30",description="Synthetic trim",amountCents=10000,documentLanguage="en",status="Sent")
+        self.owner.post(url,headers=self.legacy,json=dict(revision=2,**fields)).raise_for_status()
+        approved=self.owner.patch(url+"/status",headers=self.legacy,json=dict(revision=3,status="Approved",approvedDate=fields["date"])).json()["items"][0]
+        self.assertEqual(self.owner.post(url+"/reopen",headers=self.legacy,json={"revision":3}).status_code,409)
+        reopened=self.owner.post(url+"/reopen",headers=self.legacy,json={"revision":4})
+        self.assertEqual(reopened.status_code,200,reopened.text)
+        self.assertEqual(reopened.json()["items"][0]["status"],"Draft")
+        state=self.owner.get("/api/state",headers=self.legacy).json()
+        self.assertEqual(state["data"]["changeOrderHistory"][0]["order"],approved)
+        self.assertEqual(self.owner.get("/api/v1/projects/p/financial-summary",headers=self.legacy).json()["budgetCents"],0)
+        state["data"]["changeOrderHistory"]=[]
+        self.assertNotEqual(self.owner.put("/api/state",headers=self.legacy,json=state).status_code,200)
+        edited=self.owner.put(url,headers=self.legacy,json=dict(revision=5,**(fields|{"amountCents":20000})))
+        edited.raise_for_status()
+        self.owner.patch(url+"/status",headers=self.legacy,json=dict(revision=6,status="Approved",approvedDate=fields["date"])).raise_for_status()
+        invoice=url+"/invoices/"+str(uuid4())
+        self.owner.put(invoice,headers=self.legacy,json=dict(revision=7,issue=fields["date"],due=fields["date"],amountCents=100)).raise_for_status()
+        self.assertEqual(self.owner.post(url+"/reopen",headers=self.legacy,json={"revision":8}).status_code,409)
+
     def test_change_order_writes_are_company_scoped_and_reject_invalid_amounts(self):
         from uuid import uuid4
         self.data["projects"]=[dict(id="same-project",clientId="same",name="Room")]

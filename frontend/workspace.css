@@ -624,3 +624,22 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
   .document-editor-panel input[type=date] { -webkit-appearance: none; appearance: none; }
   .document-editor-panel .form-actions button { min-height: 44px; }
 }
+
+/* Owner workspace controls and contact layout */
+.workspace-preferences { margin-top: 16px; }
+.workspace-preferences label { color: #cbd5e1; }
+.workspace-preferences select { background: #25384e; color: white; border-color: #40536b; }
+.company-quick-switch { margin-inline-start: 248px; padding: 12px clamp(18px,3vw,42px) 0; max-width: 700px; }
+.company-quick-switch select { max-width: 440px; min-height: 40px; }
+.client-edit-icon { display:inline-grid; place-items:center; width:44px; min-width:44px; padding:0; vertical-align:middle; }
+.clients-table td.contact-actions { min-width:0; white-space:nowrap; }
+.clients-table td.contact-actions button { display:inline-flex; align-items:center; vertical-align:middle; }
+@media screen and (min-width: 751px) and (max-width: 1024px) { .company-quick-switch { margin-inline-start:200px; } }
+@media screen and (max-width: 750px), screen and (max-width: 900px) and (pointer:coarse) { .company-quick-switch { margin-inline-start:0; padding-inline:16px; } }
+@media screen and (max-width: 710px) {
+ #clientResults td:not(.contact-actions) { display:flex; flex-wrap:wrap; gap:4px 8px; min-width:0; }
+ #clientResults .contact-field-label { flex:0 0 auto; margin:0; }
+ #clientResults .contact-field-value { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
+ #clientResults .contact-actions { flex-wrap:nowrap; align-items:center; }
+}
+@media print { .company-quick-switch { display:none!important; } }

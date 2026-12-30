@@ -313,6 +313,7 @@ async function calendarAPI(path,body) {
   const data=await response.json();if(!response.ok)throw Error(data.detail||'failed');return data;
 }
 function calendarMessage(code) {
+  if(code==='no_helper')return ({en:'Apple Calendar needs the macOS helper (macOS 14+). In the project folder run: sh native/calendar/build.sh. Restart the server and allow full calendar access when asked.',ru:'Для Apple Calendar нужен модуль macOS 14+. В папке проекта выполните: sh native/calendar/build.sh. Перезапустите сервер и разрешите полный доступ к календарю.',es:'Apple Calendar necesita el módulo de macOS 14+. En la carpeta del proyecto ejecute: sh native/calendar/build.sh. Reinicie el servidor y permita acceso completo al calendario.'})[lang];
   if(code==='icloud_credentials')return t('Check your Apple Account email and app-specific password.');
   if(code==='icloud_calendar')return t('Choose a writable iCloud calendar.');
   return t(({delete_pending:'Deletion pending',permission:'Allow full calendar access in macOS settings',no_helper:'Calendar helper unavailable',in_use:'Used by another company',conflict:'Edited in both calendars',missing:'Missing in Apple Calendar',retry:'Refresh and try again',unsupported:'Check event in Apple Calendar',ambiguous:'Check event in Apple Calendar'})[code]||'Calendar unavailable');

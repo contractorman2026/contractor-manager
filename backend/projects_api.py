@@ -40,6 +40,7 @@ class ChangeOrderDetails(Revision):
     description: str = Field(min_length=1,max_length=20000)
     amountCents: int = Field(gt=0,le=9007199254740991)
     documentLanguage: Literal["en","es","ru"]
+    status: Literal["Draft","Sent"] = "Draft"
 
 
 class ChangeOrderStatus(Revision):
@@ -124,7 +125,7 @@ def projects_router(store, auth, *, read_finances=None):
         if any(row.get("id")==str(order_id) for proj in state["data"]["projects"] for row in proj.get("changeOrders",[])):
             raise HTTPException(409,"Change order ID already exists")
         n = next_change_number(p)
-        order = dict(id=str(order_id),number=f"CO-{n:04d}",status="Draft",client=client.get("name",""),
+        order = dict(id=str(order_id),number=f"CO-{n:04d}",client=client.get("name",""),
                      address=p.get("address",""),project=p.get("name",""),
                      companySnapshot=state["data"].get("company") or {},**order_fields(body))
         p.setdefault("changeOrders",[]).append(order)
@@ -136,7 +137,7 @@ def projects_router(store, auth, *, read_finances=None):
         state = workspace(request,body.revision)
         p = project(state,pid)
         order = editable_order(p,order_id)
-        order.update(order_fields(body),status="Draft")
+        order.update(order_fields(body))
         return save_order(request,state,p)
 
     @router.patch("/{pid}/change-orders/{order_id}/status")
@@ -151,6 +152,22 @@ def projects_router(store, auth, *, read_finances=None):
             raise HTTPException(422,"Unexpected approval date")
         order["status"]=body.status
         return save_order(request,state,p)
+
+    @router.post("/{pid}/change-orders/{order_id}/reopen")
+    def reopen_order(pid:str,order_id:str,body:Revision,request:Request):
+        state = workspace(request,body.revision)
+        p = project(state,pid)
+        order = find_record(p.get("changeOrders",[]),order_id,"Change order")
+        if order.get("status")!="Approved":
+            raise HTTPException(409,"Approved change order required")
+        data = state["data"]
+        if any(x.get("changeOrderId")==order_id for x in data.get("invoices",[])+data.get("archivedInvoices",[])):
+            raise HTTPException(409,"Change order has invoice history")
+        data.setdefault("changeOrderHistory",[]).append(dict(projectId=p["id"],clientId=p["clientId"],order=order.copy()))
+        order["status"]="Draft"
+        order.pop("approvedDate",None)
+        revision = save_workspace(store,auth,request.state.identity,body.revision,data,reopen_change_order=order_id)
+        return {"revision":revision,"items":p["changeOrders"],"nextChangeOrder":p.get("nextChangeOrder",1)}
 
     @router.delete("/{pid}/change-orders/{order_id}")
     def delete_order(pid:str,order_id:str,request:Request,revision:int=Query(ge=0)):

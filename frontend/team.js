@@ -25,7 +25,7 @@ $('openCompanyForm').onclick=()=>{
   confirm.disabled=true;
   error.hidden=true;
   try{
-   await teamApi('companies',{name});
+   await teamApi('companies',{name});quickCompanies=null;refreshCompanySwitcher();
    if(dialog.open)dialog.close();
    await refresh();
   }catch{
@@ -40,3 +40,29 @@ $('addMember').onclick=async()=>{try{await teamApi('members',{name:$('memberName
 function teamText(){return ({en:{assigned:'Assigned projects',none:'No projects yet. Create a project first.',team:'Team',empty:'No employees yet. Add a member in company settings.',save:'Save assignments',saved:'Assignments saved',error:'Could not save assignments. Reload and try again.',loading:'Loading…'},ru:{assigned:'Назначенные проекты',none:'Проектов пока нет. Сначала создайте проект.',team:'Команда',empty:'Сотрудников пока нет. Добавьте сотрудника в настройках компании.',save:'Сохранить назначения',saved:'Назначения сохранены',error:'Не удалось сохранить назначения. Обновите страницу.',loading:'Загрузка…'},es:{assigned:'Proyectos asignados',none:'No hay proyectos. Cree un proyecto primero.',team:'Equipo',empty:'No hay empleados. Agregue un miembro en configuración.',save:'Guardar asignaciones',saved:'Asignaciones guardadas',error:'No se pudieron guardar. Recargue la página.',loading:'Cargando…'}})[lang]||{} }
 function projectChoices(ids){return `<div class="assignment-list">${(db.projects||[]).map(p=>`<label class="assignment-option"><input type="checkbox" data-project-choice value="${esc(p.id)}" ${ids.includes(String(p.id))?'checked':''}><span>${esc(p.name||p.title||'')}<small>${esc(p.address||'')}</small></span></label>`).join('')||`<p class="muted">${teamText().none}</p>`}</div>`}
 async function renderProjectTeam(pid){const w=teamText(), panel=$('projectTeamPanel');if(!panel)return;panel.textContent=w.loading;try{const members=await teamApi('members');if(!panel.isConnected||activeProject!==pid)return;panel.innerHTML=`<h3>${w.team}</h3><div class="assignment-list">${members.map(m=>`<label class="assignment-option"><input type="checkbox" data-staff-choice value="${esc(m.id)}" ${m.projects.includes(String(pid))?'checked':''}><span>${esc(m.name)}<small>${esc(m.email)} · ${esc(m.role)}${m.active?'':' · inactive'}</small></span></label>`).join('')||`<p>${w.empty}</p>`}</div>${members.length?`<button id="saveProjectTeam">${w.save}</button>`:''}<p id="projectTeamResult" role="status"></p>`;const button=panel.querySelector('#saveProjectTeam');if(button)button.onclick=async()=>{button.disabled=true;try{await teamApi('project-assignments',{projectId:String(pid),members:Array.from(panel.querySelectorAll('[data-staff-choice]:checked'),x=>x.value)});panel.querySelector('#projectTeamResult').textContent=w.saved}catch{panel.querySelector('#projectTeamResult').textContent=w.error}finally{button.disabled=false}}}catch{if(panel.isConnected)panel.textContent=w.error}}
+
+// Persistent workspace selector, accessible from every page (including mobile).
+let quickCompanies=null, quickCompanyLoading=false;
+async function refreshCompanySwitcher(){
+ const host=document.getElementById('companyQuickSwitch');
+ if(!host)return;
+ if(!quickCompanies){
+  if(quickCompanyLoading)return;
+  quickCompanyLoading=true;
+  try{quickCompanies=await teamApi('companies');}catch{ return; }finally{quickCompanyLoading=false;}
+ }
+ const w=teamWords[lang]||teamWords.en;
+ const active=ownerProfile.companyId;
+ if(quickCompanies.length<2){host.hidden=true;return;}
+ host.hidden=false;
+ host.innerHTML=`<label for="quickCompany">${esc(w[22])}</label><select id="quickCompany">${quickCompanies.map(c=>`<option value="${esc(c.id)}" ${c.id===active?'selected':''}>${esc(c.id===active?company().name:c.name)}</option>`).join('')}</select>`;
+ const select=host.querySelector('select');
+ select.onchange=async()=>{
+  const id=select.value;
+  if(id===active)return;
+  if(!confirm(w[23])){select.value=active;return;}
+  select.disabled=true;
+  try{await teamApi('switch',{id});location.replace('/');}
+  catch{select.disabled=false;select.value=active;alert(w[18]);}
+ };
+}

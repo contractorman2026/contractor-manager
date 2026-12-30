@@ -1,13 +1,16 @@
 """Owner expense commands and a cent-exact actual cost report."""
+from contextlib import closing
+from hashlib import sha256
+import json
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import Field
 
 from .api_common import Revision, Text, find_record, save_workspace
-from .materials import EXPENSE_CATEGORIES, material_rows
+from .materials import EXPENSE_CATEGORIES, material_rows, load_materials
 
 
 class ExpenseDetails(Revision):
@@ -21,6 +24,75 @@ class ExpenseDetails(Revision):
 
 def expenses_router(store, auth):
     router = APIRouter(prefix="/api/v1")
+    with closing(store.connect()) as conn, conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS cm_expense_receipts (
+            company_id TEXT NOT NULL, expense_id TEXT NOT NULL,
+            content_type TEXT NOT NULL, version TEXT NOT NULL, content BLOB NOT NULL,
+            PRIMARY KEY(company_id,expense_id))""")
+
+    def receipt_expense(conn, company, eid, revision=None):
+        row = (conn.execute("SELECT revision,data FROM state WHERE id=1").fetchone()
+               if company=="legacy" else
+               conn.execute("SELECT revision,data FROM cm_companies WHERE id=?", (company,)).fetchone())
+        if not row or not row[1]:
+            raise HTTPException(404,"Expense not found")
+        if revision is not None and row[0]!=revision:
+            raise HTTPException(409,"Workspace changed; reload")
+        data = json.loads(row[1])
+        load_materials(conn,company,row[0],data)
+        return find_record([x for c in data.get("clients",[]) for x in c.get("expenses",[])],eid,"Expense")
+
+    receipt_extensions = {"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png"}
+
+    @router.put("/expenses/{eid}/receipt")
+    async def attach_receipt(eid: str, request: Request, revision: int=Query(ge=0)):
+        mime = request.headers.get("content-type")
+        if mime not in receipt_extensions:
+            raise HTTPException(415,"PDF, JPEG or PNG required")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body)+len(chunk)>5*1024*1024:
+                raise HTTPException(413,"Receipt exceeds 5 MiB")
+            body.extend(chunk)
+        signatures = {"application/pdf":b"%PDF-","image/jpeg":b"\xff\xd8\xff","image/png":b"\x89PNG\r\n\x1a\n"}
+        if not body.startswith(signatures[mime]):
+            raise HTTPException(422,"Invalid receipt file")
+        company = request.state.identity["company_id"]
+        key = sha256(body).hexdigest()
+        with closing(store.connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            receipt_expense(conn,company,eid,revision)
+            old = conn.execute("SELECT version FROM cm_expense_receipts WHERE company_id=? AND expense_id=?",(company,eid)).fetchone()
+            if old and old[0]!=key:
+                raise HTTPException(409,"Remove the existing receipt before attaching another")
+            conn.execute("INSERT OR IGNORE INTO cm_expense_receipts VALUES(?,?,?,?,?)",(company,eid,mime,key,bytes(body)))
+        return {"version":key}
+
+    @router.head("/expenses/{eid}/receipt")
+    @router.get("/expenses/{eid}/receipt")
+    def get_receipt(eid: str, request: Request):
+        company = request.state.identity["company_id"]
+        with closing(store.connect()) as conn, conn:
+            conn.execute("BEGIN")
+            receipt_expense(conn,company,eid)
+            row = conn.execute("SELECT content_type,version,content FROM cm_expense_receipts WHERE company_id=? AND expense_id=?",(company,eid)).fetchone()
+        if not row:
+            raise HTTPException(404,"Receipt not found")
+        mime,key,body = row
+        if sha256(body).hexdigest()!=key:
+            raise HTTPException(503,"Receipt integrity check failed")
+        return Response(b"" if request.method=="HEAD" else body,media_type=mime,headers={
+            "Content-Disposition":f'attachment; filename="receipt.{receipt_extensions[mime]}"'})
+
+    @router.delete("/expenses/{eid}/receipt")
+    def remove_receipt(eid: str, request: Request, revision: int=Query(ge=0)):
+        company = request.state.identity["company_id"]
+        with closing(store.connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            receipt_expense(conn,company,eid,revision)
+            conn.execute("DELETE FROM cm_expense_receipts WHERE company_id=? AND expense_id=?",(company,eid))
+        return {"ok":True}
+
 
     def workspace(request, expected=None):
         state = auth.read_state(store,request.state.identity["company_id"])

@@ -149,22 +149,22 @@ class TeamAuth(Auth):
             if data is not None:
                 load_materials(c, cid, row[0], data)
             return {'revision':row[0],'data':data}
-    def save_state(self,store,i,rev,data,*,payment_void=None):
+    def save_state(self,store,i,rev,data,*,payment_void=None, reopen_change_order=None):
         with closing(self.connect()) as c,c:
             c.execute('BEGIN IMMEDIATE')
-            return self.save_state_transaction(c,store,i,rev,data,payment_void=payment_void)
+            return self.save_state_transaction(c,store,i,rev,data,payment_void=payment_void,reopen_change_order=reopen_change_order)
 
-    def save_state_transaction(self,c,store,i,rev,data,*,payment_void=None):
+    def save_state_transaction(self,c,store,i,rev,data,*,payment_void=None, reopen_change_order=None):
         cid=i['company_id'];validate(data)
         if not c.execute("SELECT 1 FROM cm_owner_memberships WHERE owner_id=? AND company_id=?", (i["id"],cid)).fetchone():
             raise ValueError("Owner membership required")
         if type(rev) is not int:raise ValueError('Invalid revision')
         if cid == 'legacy':
-            result = store.save_legacy(c, rev, data,payment_void=payment_void)
+            result = store.save_legacy(c, rev, data,payment_void=payment_void,reopen_change_order=reopen_change_order)
         else:
             row = c.execute('SELECT revision,data FROM cm_companies WHERE id=?',(cid,)).fetchone()
             if not row or row[0]!=rev:raise Conflict('Stale revision')
-            data, result = store.prepare_save(c, cid, rev+1, row[1], data,payment_void=payment_void)
+            data, result = store.prepare_save(c, cid, rev+1, row[1], data,payment_void=payment_void,reopen_change_order=reopen_change_order)
             c.execute('UPDATE cm_companies SET revision=?,data=? WHERE id=?',(rev+1,encode(data),cid))
         valid_projects = {str(project.get("id")) for project in data.get("projects", [])}
         for mid, raw in c.execute("SELECT id,projects FROM cm_staff WHERE company_id=?", (cid,)).fetchall():

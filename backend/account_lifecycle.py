@@ -74,8 +74,16 @@ def account_router(auth, store, calendar):
                         if version not in copies.values():
                             out.writestr(f"{cid}/files/{version}.pdf",files.get(cid,version))
                         copies[doc] = version
+                    receipts = {}
+                    expense_ids = {x.get("id") for c in (data or {}).get("clients",[]) for x in c.get("expenses",[])}
+                    for eid,mime,version,content in conn.execute("SELECT expense_id,content_type,version,content FROM cm_expense_receipts WHERE company_id=?",(cid,)):
+                        if eid in expense_ids:
+                            ext = {"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png"}[mime]
+                            path = f"receipts/{version}.{ext}"
+                            if path not in receipts.values():out.writestr(f"{cid}/{path}",content)
+                            receipts[eid] = path
                     out.writestr(f"{cid}/workspace.json",json.dumps(
-                        dict(companyId=cid,name=name,revision=rev,data=data,signedFiles=copies,teamEnabled=bool(module and module[0]),team=team),ensure_ascii=False))
+                        dict(companyId=cid,name=name,revision=rev,data=data,signedFiles=copies,expenseReceipts=receipts,teamEnabled=bool(module and module[0]),team=team),ensure_ascii=False))
             return FileResponse(archive,filename=archive.name,media_type="application/zip",
                                 background=BackgroundTask(shutil.rmtree,temp))
         except BaseException:
@@ -98,7 +106,7 @@ def account_router(auth, store, calendar):
                 if conn.execute("SELECT 1 FROM cm_owner_memberships WHERE company_id=?", (cid,)).fetchone():
                     continue
                 for table in ("cm_staff","cm_modules","cm_audit","cm_client_create_requests","cm_estimate_invoice_requests",
-                              "cm_signed_files","cm_material_versions","cm_materials","cm_appointment_requests"):
+                              "cm_signed_files","cm_expense_receipts","cm_material_versions","cm_materials","cm_appointment_requests"):
                     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                         conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
                 for table in ("cm_calendar_links","cm_calendar_matches","cm_calendar_deletions"):

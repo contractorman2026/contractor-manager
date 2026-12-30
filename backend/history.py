@@ -132,17 +132,34 @@ def approved_changes(workspace):
     }
 
 
-def validate_history(previous, incoming, *, payment_void=None):
+def validate_history(previous, incoming, *, payment_void=None, reopen_change_order=None):
     removed_estimates = ({str(e["id"]) for e in previous.get("estimates",[]) if e.get("id") is not None}
                          - {str(e["id"]) for e in incoming.get("estimates",[]) if e.get("id") is not None})
     if removed_estimates and any(row.get("estimateId") not in (None,"") and str(row["estimateId"]) in removed_estimates
                                  for collection in ("invoices","contracts") for row in incoming.get(collection,[])):
         raise HistoryConflict("linked_estimate")
     approved = approved_changes(previous)
+    history_before = previous.get("changeOrderHistory", [])
+    history_after = incoming.get("changeOrderHistory", [])
+    expected_history = list(history_before)
+    if reopen_change_order is not None:
+        original = approved.get(reopen_change_order)
+        if original is None or any(str(x.get("changeOrderId"))==reopen_change_order
+            for x in previous.get("invoices",[])+previous.get("archivedInvoices",[])):
+            raise HistoryConflict("approved_change_order")
+        expected_history.append(dict(projectId=original[0],clientId=original[1],order=original[2]))
+        candidates = [o for p in incoming.get("projects",[]) if p.get("id")==original[0] and p.get("clientId")==original[1]
+                      for o in p.get("changeOrders",[]) if o.get("id")==reopen_change_order]
+        replacement = {**original[2],"status":"Draft"}
+        replacement.pop("approvedDate",None)
+        if len(candidates)!=1 or not same_json(candidates[0],replacement):
+            raise HistoryConflict("approved_change_order")
+    if not same_json(expected_history,history_after):
+        raise HistoryConflict("approved_change_order_history")
     if approved:
         current = approved_changes(incoming)
         for order_id, original in approved.items():
-            if not same_json(original, current.get(order_id)):
+            if order_id!=reopen_change_order and not same_json(original, current.get(order_id)):
                 raise HistoryConflict("approved_change_order")
 
     bootstrap = not previous.get("company") and bool(incoming.get("company"))
