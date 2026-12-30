@@ -65,6 +65,8 @@ def documents_router(store, auth):
             not all(isinstance(record.get(k),str) and record[k].strip() for k in ("client","project")) or
             not isinstance(record.get("items"),list)):
             raise HTTPException(422,"Invalid estimate identity or fields")
+        if record.get("status") not in ("Draft","Sent","Accepted","Declined"):
+            raise HTTPException(422,"Choose an estimate status")
         if record.get("clientId") not in (None,""):
             find_record(data["clients"],str(record["clientId"]),"Client")
         if record.get("projectId") not in (None,""):

@@ -783,3 +783,24 @@ button.secondary.client-delete-button {
  #clientResults .contact-field-value { min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:break-word; }
 }
 @media print { .company-quick-switch { display:none!important; } }
+
+/* Persistent, theme-aware status reminders; they are not part of customer PDFs. */
+.status-reminder {
+  display:block;
+  margin:6px 0 10px;
+  padding:7px 9px;
+  border-inline-start:3px solid #a65a16;
+  border-radius:4px;
+  background:#fff4de;
+  color:#80400b;
+  font-size:12px;
+  line-height:1.45;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.status-reminder[hidden] { display:none; }
+[data-theme="dark"] .status-reminder { background:#483823; color:#ffdc99; border-color:#e4a653; }
+.status-attention { border-inline-start:3px solid #a65a16; }
+.status-attention h3 { margin-bottom:10px; }
+.status-attention-items { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.status-attention-items span { padding:6px 9px; border-radius:6px; background:var(--soft); }

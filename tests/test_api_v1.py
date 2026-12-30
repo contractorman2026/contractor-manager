@@ -751,7 +751,7 @@ class ContactApiTests(unittest.TestCase):
         from uuid import uuid4
         key=str(uuid4())
         url="/api/v1/estimates/"+key
-        item=dict(id=key,clientId="same",client="First",project="Floor",items=[dict(qty="1.5",rate="10.01",unit="ft")])
+        item=dict(id=key,clientId="same",client="First",project="Floor",status="Draft",items=[dict(qty="1.5",rate="10.01",unit="ft")])
         saved=self.owner.put(url,headers=self.legacy,json=dict(revision=1,item=item))
         self.assertEqual(saved.json()["totalCents"],1502)
         self.assertEqual(self.owner.put(url,headers=self.legacy,json=dict(revision=1,item=item)).status_code,409)
@@ -767,6 +767,22 @@ class ContactApiTests(unittest.TestCase):
                           updated["item"]["companySnapshot"],updated["item"]["items"]),
                          (1502,17,"keep",{"name":"Historic"},item["items"]))
 
+    def test_estimate_requires_explicit_valid_status(self):
+        from uuid import uuid4
+        key=str(uuid4())
+        url="/api/v1/estimates/"+key
+        item=dict(id=key,clientId="same",client="First",project="Floor",
+                  items=[dict(qty=1,rate=100)])
+        for fields in ({}, {"status":""}, {"status":"Unknown"}):
+            self.assertEqual(self.owner.put(url,headers=self.legacy,
+                json=dict(revision=1,item=item|fields)).status_code,422)
+        saved=self.owner.put(url,headers=self.legacy,json=dict(revision=1,item=item|{"status":"Draft"}))
+        saved.raise_for_status()
+        self.assertEqual(self.owner.put(url,headers=self.legacy,
+            json=dict(revision=2,item={"status":""})).status_code,422)
+        for rev,status in enumerate(("Sent","Accepted","Declined"),start=2):
+            self.owner.put(url,headers=self.legacy,json=dict(revision=rev,item={"status":status})).raise_for_status()
+
     def test_estimate_preview_totals_round_at_half_cent_without_saving(self):
         url="/api/v1/estimates/preview-totals"
         item=dict(items=[dict(qty="0.5",rate="2.01")],discount="0.10",deposit="50")
@@ -779,7 +795,7 @@ class ContactApiTests(unittest.TestCase):
         from uuid import uuid4
 
         key = str(uuid4())
-        item = dict(id=key, client="Synthetic owner", project="Synthetic job",
+        item = dict(id=key, client="Synthetic owner", project="Synthetic job", status="Draft",
                     items=[dict(qty=1, rate=100)], materials="50", markup=20,
                     discount=10, deposit=25)
         preview = "/api/v1/estimates/preview-totals"
