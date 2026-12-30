@@ -630,6 +630,7 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
 .workspace-preferences {
   display:flex;
   align-items:center;
+  justify-content:space-between;
   gap:6px;
   margin-top:16px;
 }
