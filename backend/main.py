@@ -197,28 +197,55 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     def staff_view(request:Request):return auth.staff_view(store,request.state.identity)
     return app
 
-def main():
-    import uvicorn
-    p=argparse.ArgumentParser(); p.add_argument('--test-mailbox', action='store_true', help='Write verification codes to private files in the explicit development data directory'); p.add_argument('--port',type=int,default=8765); p.add_argument('--no-browser',action='store_true')
-    p.add_argument('--local-calendar-owner-id', type=int,
-                   help='Assign Mac calendar access to an existing owner on this installation')
-    a=p.parse_args()
-    if a.local_calendar_owner_id is not None and a.local_calendar_owner_id < 1:
-        p.error("--local-calendar-owner-id must be positive")
-    os.umask(0o077)
-    data=pathlib.Path(os.environ.get('FOXF_FIX_DATA',str(pathlib.Path.home()/'Library'/'Application Support'/'Fox-Fix')))
+def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None):
+    data = pathlib.Path(data)
     delivery = None
-    if a.test_mailbox:
-        production = pathlib.Path.home()/'Library'/'Application Support'/'Fox-Fix'
-        if not os.environ.get("FOXF_FIX_DATA") or data.resolve() == production.resolve():
-            p.error("--test-mailbox requires an isolated FOXF_FIX_DATA directory")
+    if test_mailbox:
         import tempfile
         def delivery(email, token):
             mailbox = data / "TestMailbox"
             mailbox.mkdir(mode=0o700, exist_ok=True)
             with tempfile.NamedTemporaryFile(mode="w",dir=mailbox,delete=False,suffix=".json") as message:
                 json.dump({"email":email,"token":token},message)
-    store=Store(data/'foxfix.db'); url=f'http://127.0.0.1:{a.port}/'; print('Fox-Fix:',url,'\nDatabase:',store.path,flush=True)
-    if not a.no_browser: threading.Timer(1,lambda:webbrowser.open(url)).start()
-    uvicorn.run(create_app(store,a.port,deliver_verification=delivery,local_calendar_owner_id=a.local_calendar_owner_id),host='127.0.0.1',port=a.port,access_log=False)
+    return create_app(Store(data/'foxfix.db'),port,deliver_verification=delivery,
+                      local_calendar_owner_id=local_calendar_owner_id)
+
+
+def reload_app():
+    # Uvicorn imports the factory in a new worker on every reload.
+    return runtime_app(**json.loads(os.environ["_FOXF_FIX_RELOAD_CONFIG"]))
+
+
+def main():
+    import uvicorn
+    p=argparse.ArgumentParser(); p.add_argument('--test-mailbox', action='store_true', help='Write verification codes to private files in the explicit development data directory'); p.add_argument('--port',type=int,default=8765); p.add_argument('--no-browser',action='store_true')
+    p.add_argument('--reload',action='store_true',help='Automatically restart development server after backend Python changes (requires isolated FOXF_FIX_DATA)')
+    p.add_argument('--local-calendar-owner-id', type=int,
+                   help='Assign Mac calendar access to an existing owner on this installation')
+    a=p.parse_args()
+    if a.local_calendar_owner_id is not None and a.local_calendar_owner_id < 1:
+        p.error("--local-calendar-owner-id must be positive")
+    os.umask(0o077)
+    production = pathlib.Path.home()/'Library'/'Application Support'/'Fox-Fix'
+    data=pathlib.Path(os.environ.get('FOXF_FIX_DATA',str(production))).resolve()
+    if a.test_mailbox or a.reload:
+        if not os.environ.get("FOXF_FIX_DATA") or data == production.resolve():
+            p.error(("--reload" if a.reload else "--test-mailbox")+" requires an isolated FOXF_FIX_DATA directory")
+    if a.reload and (os.environ.get("FOXF_FIX_PUBLIC_ORIGIN") or os.environ.get("FOXF_FIX_ICLOUD_KEY")):
+        p.error("--reload is for local development only")
+    config=dict(data=str(data),port=a.port,test_mailbox=a.test_mailbox,
+                local_calendar_owner_id=a.local_calendar_owner_id)
+    url=f'http://127.0.0.1:{a.port}/'
+    print('Fox-Fix:',url,'\nDatabase:',data/'foxfix.db',flush=True)
+    if a.reload:
+        os.environ["_FOXF_FIX_RELOAD_CONFIG"]=json.dumps(config)
+        # Do not watch the virtual environment or SQLite files. Frontend assets
+        # are served directly from disk and need only a browser refresh.
+        if not a.no_browser: threading.Timer(1,lambda:webbrowser.open(url)).start()
+        uvicorn.run("backend.main:reload_app",factory=True,reload=True,
+                    reload_dirs=[str(ROOT/'backend')],host='127.0.0.1',port=a.port,access_log=False)
+    else:
+        app=runtime_app(**config)
+        if not a.no_browser: threading.Timer(1,lambda:webbrowser.open(url)).start()
+        uvicorn.run(app,host='127.0.0.1',port=a.port,access_log=False)
 if __name__=='__main__':main()
