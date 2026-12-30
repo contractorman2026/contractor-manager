@@ -3,19 +3,23 @@
     const key = 'cm-workspace-theme-v1';
     const get = () => { try {
         const v = localStorage.getItem(key);
-        if (v === 'light' || v === 'dark' || v === 'system')
+        if (v === 'light' || v === 'dark')
             return v;
     }
-    catch { } return 'system'; };
+    catch { } return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; };
     let theme = get();
-    const media = matchMedia('(prefers-color-scheme: dark)');
-    const words = { en: { menu: 'Menu', theme: 'Appearance', light: 'Light', dark: 'Dark', system: 'System' }, ru: { menu: 'Меню', theme: 'Оформление', light: 'Светлая', dark: 'Тёмная', system: 'Системная' }, es: { menu: 'Menú', theme: 'Apariencia', light: 'Claro', dark: 'Oscuro', system: 'Sistema' } };
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme; };
+    const words = { en: { menu: 'Menu', darkMode: 'Dark mode', light: 'Switch to light mode', dark: 'Switch to dark mode' }, ru: { menu: 'Меню', darkMode: 'Тёмная тема', light: 'Переключить на светлую тему', dark: 'Переключить на тёмную тему' }, es: { menu: 'Menú', darkMode: 'Modo oscuro', light: 'Cambiar al modo claro', dark: 'Cambiar al modo oscuro' } };
+    const apply = () => { document.documentElement.dataset.theme = theme; try {
+        localStorage.setItem(key, theme);
+    }
+    catch { } };
     apply();
-    media.addEventListener('change', apply);
     function start() {
-        const select = document.createElement('select');
-        select.id = 'workspace-theme';
+        const toggle = document.createElement('button');
+        toggle.id = 'workspace-theme';
+        toggle.type = 'button';
+        toggle.setAttribute('role', 'switch');
+        toggle.innerHTML = '<span class="theme-sun" aria-hidden="true">' + navIcon('M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M18.4 5.6L17 7 M7 17l-1.4 1.4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z') + '</span><span class="theme-moon" aria-hidden="true">' + navIcon('M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3z') + '</span>';
         const menu = document.createElement('button');
         menu.id = 'workspace-menu';
         menu.type = 'button';
@@ -45,9 +49,11 @@
         bottomNav.append(menu);
         const aside = document.querySelector('aside');
         const nav = document.querySelector('nav');
-        const host = document.createElement('div');
-        host.className = 'workspace-tools noprint';
-        host.append(select);
+        const preferences = document.querySelector('.workspace-preferences');
+        const host = preferences || document.createElement('div');
+        if (!preferences)
+            host.className = 'workspace-tools noprint';
+        host.append(toggle);
         const drawer = document.createElement('dialog');
         drawer.id = 'workspace-drawer';
         const close = document.createElement('button');
@@ -80,7 +86,8 @@
             }
             syncDestinations();
             new MutationObserver(syncDestinations).observe(nav, { childList: true });
-            aside.append(host);
+            if (!preferences)
+                aside.append(host);
             document.body.append(drawer);
             menu.addEventListener('click', () => {
                 drawer.append(aside);
@@ -124,21 +131,13 @@
             bottomNav.setAttribute('aria-label', mobileWords[1]);
             drawer.setAttribute('aria-label', w.menu);
             close.setAttribute('aria-label', ({ en: 'Close menu', ru: 'Закрыть меню', es: 'Cerrar menú' })[lang] || 'Close menu');
-            select.setAttribute('aria-label', w.theme);
-            select.replaceChildren(...['system', 'light', 'dark'].map(v => {
-                const option = document.createElement('option');
-                option.value = v;
-                option.textContent = w[v];
-                return option;
-            }));
-            select.value = theme;
+            toggle.setAttribute('aria-label', w.darkMode);
+            toggle.setAttribute('aria-checked', String(theme === 'dark'));
+            toggle.title = w[theme === 'dark' ? 'light' : 'dark'];
         }
         labels();
         new MutationObserver(labels).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-        select.addEventListener('change', () => { theme = select.value; try {
-            localStorage.setItem(key, theme);
-        }
-        catch { } apply(); });
+        toggle.addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; apply(); labels(); });
     }
     if (document.readyState === 'loading')
         document.addEventListener('DOMContentLoaded', start);

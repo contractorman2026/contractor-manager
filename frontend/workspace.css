@@ -626,9 +626,77 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
 }
 
 /* Owner workspace controls and contact layout */
-.workspace-preferences { margin-top: 16px; }
-.workspace-preferences label { color: #cbd5e1; }
-.workspace-preferences select { background: #25384e; color: white; border-color: #40536b; }
+/* Compact language and day/night controls share one row in the sidebar. */
+.workspace-preferences {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:16px;
+}
+.workspace-preferences label {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+.workspace-preferences select {
+  flex:0 0 68px;
+  width:68px;
+  min-width:0;
+  height:36px;
+  margin:0;
+  padding:0 8px;
+  border:1px solid #40536b;
+  border-radius:8px;
+  background:#25384e;
+  color:#fff;
+  font-size:13px;
+  font-weight:600;
+}
+button#workspace-theme {
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  flex:0 0 80px;
+  width:80px;
+  height:36px;
+  min-height:36px;
+  margin:0;
+  padding:3px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--soft);
+  color:var(--sub);
+}
+aside button#workspace-theme {
+  background:#25384e;
+  color:#cbd5e1;
+  border-color:#40536b;
+}
+#workspace-theme span {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:28px;
+  border-radius:14px;
+}
+#workspace-theme svg { display:block; width:17px; height:17px; }
+#workspace-theme[aria-checked="false"] .theme-sun {
+  background:#fff1d8;
+  color:#94520c;
+}
+#workspace-theme[aria-checked="true"] .theme-moon {
+  background:#607b9b;
+  color:#fff;
+}
+@media (max-width:750px), (pointer:coarse) {
+  .workspace-preferences select, button#workspace-theme { height:44px; min-height:44px; }
+  #workspace-theme span { height:36px; border-radius:18px; }
+  button#workspace-theme { border-radius:22px; }
+}
 .company-quick-switch { margin-inline-start: 248px; padding: 12px clamp(18px,3vw,42px) 0; max-width: 700px; }
 .company-quick-switch select { max-width: 440px; min-height: 40px; }
 /* A single aligned action group, with theme-aware tones and touch-sized targets. */
