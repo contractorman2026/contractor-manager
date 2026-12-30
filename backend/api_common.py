@@ -26,9 +26,9 @@ def find_record(rows, record_id, label):
     return matches[0]
 
 
-def save_workspace(store, auth, identity, revision, data, *, payment_void=None, reopen_change_order=None):
+def save_workspace(store, auth, identity, revision, data, *, payment_void=None, reopen_change_order=None, delete_approved_change_order=None):
     try:
-        return auth.save_state(store,identity,revision,data,payment_void=payment_void,reopen_change_order=reopen_change_order)["revision"]
+        return auth.save_state(store,identity,revision,data,payment_void=payment_void,reopen_change_order=reopen_change_order,delete_approved_change_order=delete_approved_change_order)["revision"]
     except Conflict:
         raise HTTPException(409,"Workspace changed; reload") from None
     except (HistoryConflict,ValueError):

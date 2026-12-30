@@ -29,8 +29,20 @@ assert.equal(totals().budget, 1000000);
 project.changeOrders[0].status='Approved';
 assert.equal(totals().budget, 1200000);
 assert.equal(context.changeOrderAvailable('a'), 200000);
+assert.equal(context.canDeleteChange(project.changeOrders[0]),true);
+assert.equal(context.canReopenChange(project.changeOrders[0]),true);
+for (const status of ['Draft','Sent','Declined']) {
+  assert.equal(context.canDeleteChange({id:'a',status}),true);
+  assert.equal(context.canReopenChange({id:'a',status}),false);
+}
+db.archivedInvoices=[{changeOrderId:'a'}];
+assert.equal(context.canDeleteChange(project.changeOrders[0]),false);
+assert.equal(context.canReopenChange(project.changeOrders[0]),false);
+db.archivedInvoices=[];
+
 db.invoices.push({schema:2, id:'i', changeOrderId:'a', status:'Sent', amount:1200, payments:[{amount:500}]});
 assert.equal(context.changeOrderAvailable('a'), 80000);
+assert.equal(context.canDeleteChange(project.changeOrders[0]),false);
 assert.equal(context.changeOrderAvailable('a','i'), 200000);
 assert.equal(totals().remaining, 1150000);
 

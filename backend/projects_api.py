@@ -170,12 +170,24 @@ def projects_router(store, auth, *, read_finances=None):
         return {"revision":revision,"items":p["changeOrders"],"nextChangeOrder":p.get("nextChangeOrder",1)}
 
     @router.delete("/{pid}/change-orders/{order_id}")
-    def delete_order(pid:str,order_id:str,request:Request,revision:int=Query(ge=0)):
+    def delete_order(pid:str,order_id:str,request:Request,revision:int=Query(ge=0),confirmApproved:bool=False):
         state = workspace(request,revision)
         p = project(state,pid)
-        order = editable_order(p,order_id)
+        order = find_record(p.get("changeOrders",[]),order_id,"Change order")
+        data = state["data"]
+        if any(str(x.get("changeOrderId"))==order_id for x in data.get("invoices",[])+data.get("archivedInvoices",[])):
+            raise HTTPException(409,"Change order has invoice history")
+        status = order.get("status")
+        if status=="Approved" and not confirmApproved:
+            raise HTTPException(409,"Approved deletion requires confirmation")
+        if status not in ("Approved","Draft","Sent","Declined"):
+            raise HTTPException(409,"Change order is locked")
         p["nextChangeOrder"]=next_change_number(p)
         p["changeOrders"].remove(order)
+        if status=="Approved":
+            data.setdefault("changeOrderHistory",[]).append(dict(projectId=p["id"],clientId=p["clientId"],order=order.copy()))
+            saved = save_workspace(store,auth,request.state.identity,revision,data,delete_approved_change_order=order_id)
+            return {"revision":saved,"items":p["changeOrders"],"nextChangeOrder":p.get("nextChangeOrder",1)}
         return save_order(request,state,p)
 
     @router.get("")

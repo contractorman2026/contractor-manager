@@ -65,6 +65,26 @@ def contact_record(data, client_id):
     return find_record((data or {}).get("clients", []), client_id, "Client")
 
 
+def client_has_links(data, client):
+    """Do not orphan even legacy documents or previously archived payments."""
+    cid = str(client["id"])
+    name = str(client.get("name") or "").strip().casefold()
+
+    def direct(record):
+        if record.get("clientId") not in (None, ""):
+            return str(record["clientId"]) == cid
+        # An ambiguous historical name is a reason to retain, not delete, a client.
+        return bool(name and str(record.get("client") or "").strip().casefold() == name)
+
+    if client.get("expenses") or any(direct(p) for p in data.get("projects", [])):
+        return True
+    if any(direct(row) for row in data.get("changeOrderHistory", []) + data.get("calendarEvents", [])):
+        return True
+    return any(direct(row) or (isinstance(row.get("estimate"), dict) and direct(row["estimate"]))
+               for collection in ("estimates", "invoices", "contracts", "archivedInvoices")
+               for row in data.get(collection, []))
+
+
 def contact_view(row):
     return {key: row[key] for key in CONTACT_FIELDS if key in row}
 
@@ -138,5 +158,17 @@ def client_router(store, auth):
         row.update(patch.model_dump(exclude_unset=True, exclude={"revision"}))
         revision = save_workspace(store,auth,request.state.identity,patch.revision,state["data"])
         return {"revision":revision,"item":contact_view(row)}
+
+    @router.delete("/{client_id}")
+    def delete_client(client_id: str, request: Request, revision: Annotated[int, Query(ge=0)]):
+        state = workspace(request)
+        if state["revision"] != revision:
+            raise HTTPException(409, "Workspace changed; reload")
+        data = state["data"]
+        row = contact_record(data, client_id)
+        if client_has_links(data, row):
+            raise HTTPException(409, "Client has linked records")
+        data["clients"].remove(row)
+        return {"revision": save_workspace(store, auth, request.state.identity, revision, data)}
 
     return router

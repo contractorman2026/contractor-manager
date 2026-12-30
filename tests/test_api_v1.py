@@ -28,6 +28,36 @@ class ContactApiTests(unittest.TestCase):
         self.assertEqual(self.owner.put("/api/state", headers=self.legacy,
             json=dict(revision=0,data=self.data)).status_code, 200)
 
+    def test_client_delete_is_revision_and_company_scoped(self):
+        url = self.url+"/same"
+        self.assertEqual(self.owner.delete(url+"?revision=0",headers=self.legacy).status_code,409)
+        other = self.owner.post("/api/v1/companies",headers=self.legacy,json={"name":"Other"}).json()["id"]
+        self.owner.post("/api/v1/companies/switch",headers=self.legacy,json={"id":other}).raise_for_status()
+        headers = {"X-Company-Id":other}
+        self.owner.put("/api/state",headers=headers,json=dict(revision=0,data=self.data)).raise_for_status()
+        self.assertEqual(self.owner.delete(url+"?revision=1",headers=self.legacy).status_code,409)
+        self.owner.delete(url+"?revision=1",headers=headers).raise_for_status()
+        self.assertEqual(self.owner.get(self.url,headers=headers).json()["items"],[])
+        self.owner.post("/api/v1/companies/switch",headers=headers,json={"id":"legacy"}).raise_for_status()
+        self.assertEqual(len(self.owner.get(self.url,headers=self.legacy).json()["items"]),1)
+        self.owner.delete(url+"?revision=1",headers=self.legacy).raise_for_status()
+        self.assertEqual(self.owner.delete(url+"?revision=2",headers=self.legacy).status_code,404)
+
+    def test_client_delete_preserves_linked_documents(self):
+        self.data["estimates"]=[dict(id="e",client=" FIRST ")]
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        result=self.owner.delete(self.url+"/same?revision=2",headers=self.legacy)
+        self.assertEqual(result.status_code,409)
+        self.assertEqual(result.json()["detail"],"Client has linked records")
+        state=self.owner.get("/api/state",headers=self.legacy).json()
+        self.assertEqual(state["revision"],2)
+        self.assertEqual(state["data"]["estimates"],self.data["estimates"])
+        from backend.api_v1 import client_has_links
+        for key in ("projects","invoices","contracts","archivedInvoices","calendarEvents","changeOrderHistory"):
+            with self.subTest(key=key):
+                self.assertTrue(client_has_links({key:[{"clientId":"same"}]},self.data["clients"][0]))
+        self.assertTrue(client_has_links({},dict(id="same",expenses=[{"id":"expense"}])))
+
     def test_settings_history_revision_and_company_guard(self):
         self.data["contracts"] = [{"id":"signed","status":"Signed","companySnapshot":{"name":"Historical"}}]
         self.owner.put("/api/state", headers=self.legacy, json=dict(revision=1,data=self.data)).raise_for_status()
@@ -956,6 +986,35 @@ class ContactApiTests(unittest.TestCase):
         invoice=url+"/invoices/"+str(uuid4())
         self.owner.put(invoice,headers=self.legacy,json=dict(revision=7,issue=fields["date"],due=fields["date"],amountCents=100)).raise_for_status()
         self.assertEqual(self.owner.post(url+"/reopen",headers=self.legacy,json={"revision":8}).status_code,409)
+
+    def test_change_order_delete_confirmed_approval_and_declined(self):
+        from uuid import uuid4
+        self.data["projects"]=[dict(id="p",clientId="same",name="Room")]
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        root="/api/v1/projects/p/change-orders/"
+        fields=dict(date="2026-12-30",description="Synthetic",amountCents=10000,documentLanguage="en")
+        url=root+str(uuid4())
+        self.owner.post(url,headers=self.legacy,json=dict(revision=2,**fields)).raise_for_status()
+        approved=self.owner.patch(url+"/status",headers=self.legacy,json=dict(revision=3,status="Approved",approvedDate=fields["date"])).json()["items"][0]
+        self.assertEqual(self.owner.get("/api/v1/projects/p/financial-summary",headers=self.legacy).json()["budgetCents"],10000)
+        self.assertEqual(self.owner.delete(url+"?revision=4",headers=self.legacy).status_code,409)
+        self.assertEqual(self.owner.delete(url+"?revision=3&confirmApproved=true",headers=self.legacy).status_code,409)
+        state=self.owner.get("/api/state",headers=self.legacy).json()
+        state["data"]["projects"][0]["changeOrders"]=[]
+        self.assertNotEqual(self.owner.put("/api/state",headers=self.legacy,json=state).status_code,200)
+        self.owner.delete(url+"?revision=4&confirmApproved=true",headers=self.legacy).raise_for_status()
+        state=self.owner.get("/api/state",headers=self.legacy).json()
+        self.assertEqual(state["data"]["changeOrderHistory"][0]["order"],approved)
+        self.assertEqual(self.owner.get("/api/v1/projects/p/financial-summary",headers=self.legacy).json()["budgetCents"],0)
+        next_url=root+str(uuid4())
+        self.owner.post(next_url,headers=self.legacy,json=dict(revision=5,**fields)).raise_for_status()
+        self.owner.patch(next_url+"/status",headers=self.legacy,json=dict(revision=6,status="Declined")).raise_for_status()
+        self.owner.delete(next_url+"?revision=7",headers=self.legacy).raise_for_status()
+        bill_url=root+str(uuid4())
+        self.owner.post(bill_url,headers=self.legacy,json=dict(revision=8,**fields)).raise_for_status()
+        self.owner.patch(bill_url+"/status",headers=self.legacy,json=dict(revision=9,status="Approved",approvedDate=fields["date"])).raise_for_status()
+        self.owner.put(bill_url+"/invoices/"+str(uuid4()),headers=self.legacy,json=dict(revision=10,issue=fields["date"],due=fields["date"],amountCents=100)).raise_for_status()
+        self.assertEqual(self.owner.delete(bill_url+"?revision=11&confirmApproved=true",headers=self.legacy).status_code,409)
 
     def test_change_order_writes_are_company_scoped_and_reject_invalid_amounts(self):
         from uuid import uuid4

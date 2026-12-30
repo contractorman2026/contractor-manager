@@ -26,12 +26,38 @@ function addDemoClients(){for(const c of demoClients)if(!db.clients.some(x=>x.id
    ${key==='name'&&c.demo?` <small class="tag">${t('Demo')}</small>`:''}
   </td>`).join('')}
   <td role="cell" class="contact-actions"><button onclick="openClientAt(${i})">${t('Open client')}</button>
-   <button class="secondary client-edit-icon" aria-label="${esc(t('Edit'))}" title="${esc(t('Edit'))}" onclick="editClient(${i})"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button></td>
+   <button class="secondary client-edit-icon" aria-label="${esc(t('Edit'))}" title="${esc(t('Edit'))}" onclick="editClient(${i})"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z"/></svg></button>
+   <button type="button" class="danger client-edit-icon" aria-label="${esc(t('Delete client'))}" title="${esc(t('Delete client'))}" data-id="${esc(c.id)}" onclick="requestDeleteClient(this.dataset.id)">${trashIcon()}</button></td>
  </tr>`).join('');
 }
 function renderClientResults(){$('clientResults').innerHTML=clientRows();$('clientCount').textContent=clientCountText()}function clearClientSearch(){clientSearch='';$('clientSearch').value='';renderClientResults();$('clientSearch').focus()}function scrollBehavior(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}function returnToClient(clientId){if(clientId===null)return;let row=Array.from(document.querySelectorAll('#clientResults tr[data-client-id]')).find(r=>r.dataset.clientId===String(clientId));if(!row){clientSearch='';$('clientSearch').value='';renderClientResults();row=Array.from(document.querySelectorAll('#clientResults tr[data-client-id]')).find(r=>r.dataset.clientId===String(clientId))}if(!row)return;row.classList.add('client-return-highlight');row.scrollIntoView({behavior:scrollBehavior(),block:'center',inline:'nearest'});row.querySelector('button')?.focus({preventScroll:true});setTimeout(()=>row.classList.remove('client-return-highlight'),3000)}function editClient(i){
  const client=db.clients[i];
  if(client)clientFormDialog(client);
+}
+Object.assign(dict,{'Delete client':'Удалить клиента','Delete client?':'Удалить клиента?','Client has linked records':'У клиента есть проекты, документы, расходы или финансовая история. Удаление недоступно.','Client deletion not confirmed. Reload and try again.':'Удаление не подтверждено. Обновите страницу и повторите попытку.'});
+Object.assign(spanish,{'Delete client':'Eliminar cliente','Delete client?':'¿Eliminar cliente?','Client has linked records':'El cliente tiene proyectos, documentos, gastos o historial financiero. No se puede eliminar.','Client deletion not confirmed. Reload and try again.':'Eliminación sin confirmar. Recargue la página e inténtelo de nuevo.'});
+function requestDeleteClient(cid){
+ const matches=db.clients.filter(c=>String(c.id)===String(cid));
+ if(matches.length!==1)return;
+ const c=matches[0],expected=revision;
+ foxDialog('Delete client?',`<p><strong>${esc(c.name)}</strong></p><p>${esc(t('This action cannot be undone.'))}</p>`,'Confirm deletion',()=>{
+  const request=new XMLHttpRequest();
+  try{
+   request.open('DELETE','/api/v1/clients/'+encodeURIComponent(cid)+'?revision='+expected,false);
+   request.setRequestHeader('X-FoxFix','local');
+   request.setRequestHeader('X-Company-Id',ownerProfile.companyId);
+   request.send();
+   if(request.status===401){location.replace('/');return false;}
+   if(request.status!==200){
+    const detail=JSON.parse(request.responseText).detail;
+    alert(t(detail==='Client has linked records'?'Client has linked records':'Client deletion not confirmed. Reload and try again.'));
+    return false;
+   }
+   const state=api('GET');db=state.data;revision=state.revision;
+   if(page==='Clients')renderClientResults();else go('Clients');
+   return true;
+  }catch{alert(t('Client deletion not confirmed. Reload and try again.'));return false;}
+ },true);
 }
 let pendingContactCreate=null;
 
@@ -1001,7 +1027,7 @@ function invoiceRecordTable(invoices,showClient=false,extraActions=()=>''){
  }));
 }
 function clientCard(){const c=db.clients.find(x=>x.id===activeClient);if(!c){go('Clients');return}const es=db.estimates.filter(x=>belongs(x,c.id)),ins=db.invoices.filter(x=>belongs(x,c.id)),accepted=es.filter(e=>e.status==='Accepted'),quoted=es.filter(e=>e.status!=='Declined').reduce((a,e)=>a+cents(sum(e)),0),contract=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+cents(sum(e)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).budget,0),paid=ins.reduce((a,d)=>a+received(d),0),spent=(c.expenses||[]).reduce((a,x)=>a+cents(x.amount),0),remaining=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+Math.max(0,cents(sum(e))-ins.filter(d=>d.estimateId===e.id).reduce((b,d)=>b+received(d),0)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).remaining,0),unlinked=ins.filter(d=>!d.estimateId).reduce((a,d)=>a+received(d),0);const metric=(k,v)=>`<div class="panel metriccard"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`;
-$('app').innerHTML=`<div class="top noprint"><button class="secondary" onclick="go('Clients')">← ${t('Back to clients')}</button></div><h1 style="margin-top:20px">${esc(c.name)}</h1><p class="muted">${esc(c.phone)} · ${esc(c.address)}</p><div class="grid clientmetrics">${metric('Project budget',contract)}${metric('Received payments',paid)}${metric('Actual expenses',spent)}${metric('Receipts less expenses',paid-spent)}${metric('Project remaining',remaining)}</div><p class="muted">${t('Only recorded expenses are included.')} ${t('Not yet accepted')} ${t('Unlinked payments')}: ${usd(dollars(unlinked))}</p><div class="clienttabs noprint">${['General information','Estimates','Invoices','Contracts','Projects'].map(k=>`<button class="${clientTab===k?'':'secondary'}" onclick="clientTab='${k}';clientCard()">${t(k)}${k==='Estimates'?' ('+es.length+')':k==='Invoices'?' ('+ins.length+')':k==='Contracts'?' ('+contracts().filter(d=>d.clientId===c.id).length+')':''}</button>`).join('')}</div><div id="clientTabBody"></div>`;
+$('app').innerHTML=`<div class="top noprint"><button class="secondary" onclick="go('Clients')">← ${t('Back to clients')}</button><button type="button" class="danger" data-id="${esc(c.id)}" onclick="requestDeleteClient(this.dataset.id)">${esc(t('Delete client'))}</button></div><h1 style="margin-top:20px">${esc(c.name)}</h1><p class="muted">${esc(c.phone)} · ${esc(c.address)}</p><div class="grid clientmetrics">${metric('Project budget',contract)}${metric('Received payments',paid)}${metric('Actual expenses',spent)}${metric('Receipts less expenses',paid-spent)}${metric('Project remaining',remaining)}</div><p class="muted">${t('Only recorded expenses are included.')} ${t('Not yet accepted')} ${t('Unlinked payments')}: ${usd(dollars(unlinked))}</p><div class="clienttabs noprint">${['General information','Estimates','Invoices','Contracts','Projects'].map(k=>`<button class="${clientTab===k?'':'secondary'}" onclick="clientTab='${k}';clientCard()">${t(k)}${k==='Estimates'?' ('+es.length+')':k==='Invoices'?' ('+ins.length+')':k==='Contracts'?' ('+contracts().filter(d=>d.clientId===c.id).length+')':''}</button>`).join('')}</div><div id="clientTabBody"></div>`;
 const body=$('clientTabBody');if(clientTab==='General information'){body.innerHTML=`<div class="panel"><div class="top"><h3>${t('General information')}</h3><button class="secondary" onclick="editCardInfo()">${t('Edit information')}</button></div><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label>${esc(c[k.toLowerCase()]||'—')}</div>`).join('')}</div><p>${t('All active quotes')}: <b>${usd(dollars(quoted))}</b></p><p>${t('Estimated material costs')}: <b>${usd(es.filter(e=>e.status!=='Declined'&&enabled(e,'materials')).reduce((a,e)=>a+(+e.materials||0),0))}</b></p></div><div class="panel"><h3>${t('Expenses')}</h3>${expenseFields(c)}<p><button onclick="addExpense()">+ ${t('Add expense')}</button></p>${expenseTable(c.expenses||[])}</div>`}else if(clientTab==='Estimates'){body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3><button onclick="newEstimate()">${t('+ New estimate')}</button></div>${estimateRecordTable(es)}</div>`}else if(clientTab==='Projects'){body.innerHTML=projectList(c.id)}else if(clientTab==='Contracts'){body.innerHTML=contractsList(c)}else{body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3><button onclick="newInvoice()">+ ${t('New invoice')}</button></div>${invoiceRecordTable(ins)}</div>`}}
 function editCardInfo(){const c=db.clients.find(x=>x.id===activeClient);$('clientTabBody').innerHTML=`<div class="panel"><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label><input id="card${k}" value="${esc(c[k.toLowerCase()]||'')}"></div>`).join('')}</div><p class="row"><button onclick="saveCardInfo()">${t('Save changes')}</button><button class="secondary" onclick="clientCard()">${t('Cancel')}</button></p></div>`}
 function saveCardInfo(){

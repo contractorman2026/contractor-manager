@@ -43,9 +43,9 @@ class Store:
         finally:
             pending.unlink(missing_ok=True)
         for f in sorted(self.back.glob('2*.db'))[:-30]: f.unlink()
-    def prepare_save(self, connection, company_id, revision, previous_json, data, *, payment_void=None, reopen_change_order=None):
+    def prepare_save(self, connection, company_id, revision, previous_json, data, *, payment_void=None, reopen_change_order=None, delete_approved_change_order=None):
         previous = json.loads(previous_json) if previous_json else {}
-        validate_history(previous, data, payment_void=payment_void,reopen_change_order=reopen_change_order)
+        validate_history(previous, data, payment_void=payment_void,reopen_change_order=reopen_change_order,delete_approved_change_order=delete_approved_change_order)
         has_materials = any(c.get("expenses") for c in previous.get("clients", []))
         active = migrated_revision(connection, company_id) is not None
         rows = list(material_rows(company_id, data))
@@ -89,13 +89,13 @@ class Store:
                 data[k]=[json.loads(r[0]) for r in c.execute(f'SELECT payload FROM fx_{k} ORDER BY position')]
             load_materials(c, 'legacy', m[0], data)
             return {'revision':m[0],'data':data}
-    def save_legacy(self, connection, revision, data, *, payment_void=None, reopen_change_order=None):
+    def save_legacy(self, connection, revision, data, *, payment_void=None, reopen_change_order=None, delete_approved_change_order=None):
         self.sync_legacy(connection)
         row = connection.execute('SELECT revision,data FROM state WHERE id=1').fetchone()
         current = row[0] if row else 0
         if revision != current:
             raise Conflict('Another tab saved changes. Export backup and reload.')
-        data, result = self.prepare_save(connection, 'legacy', current+1, row[1] if row else None, data, payment_void=payment_void,reopen_change_order=reopen_change_order)
+        data, result = self.prepare_save(connection, 'legacy', current+1, row[1] if row else None, data, payment_void=payment_void,reopen_change_order=reopen_change_order,delete_approved_change_order=delete_approved_change_order)
         self.write_rows(connection, current+1, data)
         connection.execute('INSERT OR REPLACE INTO state VALUES(1,?,?)', (current+1, encode(data)))
         return result
