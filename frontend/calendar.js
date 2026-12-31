@@ -22,6 +22,8 @@ const calendarLabels = {
   'Has appointments': ['Есть встречи','Hay citas'],
   '+ {count} more': ['+ ещё {count}','+ {count} más'],
   'All appointments': ['Все встречи','Todas las citas'],
+  'Active projects and unassigned': ['Активные проекты и без проекта','Proyectos activos y sin proyecto'],
+  'Completed project appointments': ['Встречи завершённых проектов','Citas de proyectos completados'],
   Close: ['Закрыть','Cerrar'],
   'Connect Apple Calendar': ['Подключить Календарь Apple','Conectar Calendario de Apple'],
   'Sync now': ['Синхронизировать','Sincronizar ahora'],
@@ -65,6 +67,8 @@ let calendarView = compactCalendar.matches ? 'week' : 'month';
 compactCalendar.addEventListener('change',()=>{if(page==='Calendar')renderCalendar();});
 let calendarFocus = new Date();
 let onlyUnassigned = false;
+let completedAppointments = false;
+function calendarProjectActive(p){return p.status!=='Completed'}
 function calendarDate(date) {
   const pad = n => String(n).padStart(2,'0');
   return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'T'+pad(date.getHours())+':'+pad(date.getMinutes());
@@ -99,15 +103,17 @@ function writeAppointment(event,projectId,expected,version,requestKey){
     {title,start,end,address,done,timeZone,projectId:projectId||null},expected,version,requestKey);
 }
 function projectCalendar(p) {
-  return `<button data-project="${esc(p.id)}" onclick="appointmentForm(this.dataset.project)">${t('New appointment')}</button>`+
+  return (calendarProjectActive(p)?`<button data-project="${esc(p.id)}" onclick="appointmentForm(this.dataset.project)">${t('New appointment')}</button>`: '')+
     [...(p.calendarEvents||[])].sort((a,b)=>a.start-b.start).map(e=>calendarRow(p,e)).join('');
 }
 function appointmentForm(projectId,eventId,selectedDay) {
   const expected=revision;
-  const available=projects().filter(projectOwner);
-  const project=available.find(p=>p.id===projectId);
+  const owned=projects().filter(projectOwner);
+  const project=owned.find(p=>p.id===projectId);
   const source=project||db;
   const old=source.calendarEvents?.find(e=>e.id===eventId);
+  if(eventId&&!old||project&&!calendarProjectActive(project)&&!old)return;
+  const available=owned.filter(p=>calendarProjectActive(p)||(old&&p===project));
   const appointmentId=old?.id||crypto.randomUUID();
   const requestKey=crypto.randomUUID();
   const now = new Date();
@@ -176,8 +182,8 @@ function calendarDayRows(rows,day) {
 const calendarCellLimit=3;
 
 function calendarRows() {
-  const unassigned=(db.calendarEvents||[]).map(e=>({p:null,e}));
-  const assigned=onlyUnassigned?[]:projects().filter(projectOwner).flatMap(p=>(p.calendarEvents||[]).map(e=>({p,e})));
+  const unassigned=completedAppointments?[]:(db.calendarEvents||[]).map(e=>({p:null,e}));
+  const assigned=onlyUnassigned?[]:projects().filter(p=>projectOwner(p)&&(completedAppointments?!calendarProjectActive(p):calendarProjectActive(p))).flatMap(p=>(p.calendarEvents||[]).map(e=>({p,e})));
   return unassigned.concat(assigned).sort((a,b)=>a.e.start-b.e.start);
 }
 
@@ -296,8 +302,9 @@ function renderCalendar() {
     </div>
     <div class="cal-filter">
       <select id="calendarFilter" aria-label="${t('Calendar filter')}" onchange="setCalendarFilter(this.value)">
-        <option value="all" ${onlyUnassigned?'':'selected'}>${t('All appointments')}</option>
+        <option value="all" ${onlyUnassigned||completedAppointments?'':'selected'}>${t('Active projects and unassigned')}</option>
         <option value="unassigned" ${onlyUnassigned?'selected':''}>${t('Without project')}</option>
+        <option value="completed" ${completedAppointments?'selected':''}>${t('Completed project appointments')}</option>
       </select>
     </div>
     ${content}<div id="calendarLink"></div>`;
@@ -305,6 +312,7 @@ function renderCalendar() {
 }
 function setCalendarFilter(value) {
   onlyUnassigned=value==='unassigned';
+  completedAppointments=value==='completed';
   renderCalendar();
   $('calendarFilter').focus({preventScroll:true});
 }

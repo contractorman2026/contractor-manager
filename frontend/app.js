@@ -610,7 +610,7 @@ function invoiceEstimateAllowed(estimate,project){
  return !db.invoices.some(invoice=>invoice.estimateId!=null&&String(invoice.estimateId)===String(estimate.id)&&
   invoice.projectId&&invoice.projectId!==project.id);
 }
-function newInvoice(eid=''){
+function newInvoice(eid='',changeId=''){
  editingInvoiceBase=null;
  const project=projects().find(row=>row.id===activeProject);
  const client=db.clients.find(row=>row.id===(project?.clientId||activeClient));
@@ -618,6 +618,7 @@ function newInvoice(eid=''){
   clientId:client?.id||'',client:client?.name||'',address:project?.address||client?.address||'',
   projectId:project?.id||'',project:project?.name||'',documentLanguage:client?.language||company().documentLanguage,
   type:'Custom Amount',amount:0,issue:today(),due:today(),status:'',instructions:'Due upon receipt.',description:'',payments:[]};
+ if(changeId&&!linkInvoiceChange(changeId,false))return;
  if(eid&&!linkInvoice(eid,false))return;
  go('InvoiceEditor');
 }
@@ -632,14 +633,14 @@ function linkInvoice(eid,draw=true){
  }
  if(estimate){
   const client=clientFor(estimate);
-  Object.assign(d,{estimateId:estimate.id,projectId:project?.id||estimate.projectId||'',
+  Object.assign(d,{estimateId:estimate.id,changeOrderId:'',projectId:project?.id||estimate.projectId||'',
    clientId:client?.id||'',client:estimate.client,
    address:project?.address||estimate.address,project:project?.name||estimate.project,
    documentLanguage:client?.language||company().documentLanguage});
   setPaymentType('Deposit',false);
- }else if(d.estimateId!==''){
+ }else if(d.estimateId||d.changeOrderId){
   const client=db.clients.find(row=>row.id===(project?.clientId||activeClient));
-  Object.assign(d,{estimateId:'',projectId:project?.id||'',project:project?.name||'',
+  Object.assign(d,{estimateId:'',changeOrderId:'',projectId:project?.id||'',project:project?.name||'',
    clientId:client?.id||'',client:client?.name||'',address:project?.address||client?.address||'',
    documentLanguage:client?.language||company().documentLanguage,
    amount:0,description:'',type:'Custom Amount'});
@@ -647,9 +648,42 @@ function linkInvoice(eid,draw=true){
  if(draw)invoiceEditor();
  return true;
 }
+function invoiceChangeOptions(scope,currentId=''){
+ return projects().filter(p=>projectOwner(p)&&(scope?p.id===scope.id:!activeClient||p.clientId===activeClient))
+  .flatMap(p=>changeOrders(p).filter(o=>o.id===currentId||(o.status==='Approved'&&changeOrderAvailable(o.id)>0)).map(order=>({p,order})));
+}
+function linkInvoiceChange(cid,draw=true){
+ const d=invoiceDraft,scope=projects().find(p=>p.id===activeProject);
+ const item=invoiceChangeOptions(scope).find(x=>x.order.id===cid);
+ if(!item){alert(t('Choose an approved change order with an available balance.'));if(draw)invoiceEditor();return false}
+ const {p,order:o}=item,client=projectOwner(p);
+ if(!client)return false;
+ Object.assign(d,{estimateId:'',changeOrderId:o.id,projectId:p.id,clientId:p.clientId,
+  client:o.client||client.name,address:o.address||p.address||client.address||'',project:p.name,
+  description:o.number+' — '+o.description,amount:dollars(changeOrderAvailable(cid,d.id)),
+  documentLanguage:o.documentLanguage||client.language||company().documentLanguage,type:'Custom Amount'});
+ if(draw)invoiceEditor();
+ return true;
+}
+function selectInvoiceSource(value){
+ if(value.startsWith('change:'))return linkInvoiceChange(value.slice(7));
+ return linkInvoice(value.startsWith('estimate:')?value.slice(9):'');
+}
+function invoiceSourceSelect(d,scope,locked){
+ const estimates=db.estimates.filter(e=>e.id===d.estimateId||invoiceEstimateAllowed(e,scope));
+ const changes=invoiceChangeOptions(scope,d.changeOrderId);
+ const current=d.changeOrderId?changeOrderById(d.changeOrderId):null;
+ if(current&&!changes.some(x=>x.order.id===d.changeOrderId))changes.push(current);
+ return `<label for="invoiceSource">${t('Invoice source')}</label><select id="invoiceSource" ${locked?'disabled':''} onchange="selectInvoiceSource(this.value)">
+ <option value="">${t('Standalone')}</option>
+ ${estimates.length?`<optgroup label="${esc(t('Estimates'))}">${estimates.map(e=>`<option value="estimate:${esc(e.id)}" ${d.estimateId===e.id?'selected':''}>${esc(e.client+' — '+e.project)} (${usd(dollars(projectStats(e.id,d.id).available))})</option>`).join('')}</optgroup>`:''}
+ ${changes.length?`<optgroup label="${esc(t('Change Orders'))}">${changes.map(({p,order:o})=>`<option value="change:${esc(o.id)}" ${d.changeOrderId===o.id?'selected':''}>${esc((projectOwner(p)?.name||'')+' — '+p.name+' — '+o.number+' — '+o.description)} (${usd(dollars(changeOrderAvailable(o.id,d.id)))})</option>`).join('')}</optgroup>`:''}</select>`;
+}
+Object.assign(dict,{'Invoice source':'Основание для счёта','Choose an approved change order with an available balance.':'Выберите согласованные дополнительные работы с доступным остатком.','Available to invoice on this change order':'Доступно к выставлению по дополнительным работам'});
+Object.assign(spanish,{'Invoice source':'Origen de la factura','Choose an approved change order with an available balance.':'Seleccione una orden de cambio aprobada con saldo disponible.','Available to invoice on this change order':'Disponible para facturar en esta orden de cambio'});
 Object.assign(dict,{'Choose an estimate for this project.':'Выберите смету для этого проекта.'});
 Object.assign(spanish,{'Choose an estimate for this project.':'Seleccione un presupuesto para este proyecto.'});
-function setPaymentType(type,draw=true){let d=invoiceDraft;d.type=type;const e=db.estimates.find(x=>x.id===d.estimateId);if(e){const s=projectStats(e.id,d.id);if(type==='Deposit')d.amount=dollars(Math.min(s.available,estimatePreviewTotals(e).depositCents));if(['Final Payment','Full Payment'].includes(type))d.amount=dollars(s.available)}d.description=type==='Custom Amount'?'':type;if(draw)invoiceEditor()}
+function setPaymentType(type,draw=true){let d=invoiceDraft;d.type=type;const e=db.estimates.find(x=>x.id===d.estimateId);if(e){const s=projectStats(e.id,d.id);if(type==='Deposit')d.amount=dollars(Math.min(s.available,estimatePreviewTotals(e).depositCents));if(['Final Payment','Full Payment'].includes(type))d.amount=dollars(s.available)}if(d.changeOrderId){if(['Final Payment','Full Payment'].includes(type))d.amount=dollars(changeOrderAvailable(d.changeOrderId,d.id));}else d.description=type==='Custom Amount'?'':type;if(draw)invoiceEditor()}
 function invoiceEditorDraft(invoice){
  const d=structuredClone(invoice);
  if(d.schema===2)return d;
@@ -667,10 +701,9 @@ function invField(k,label,type='text',disabled=false){return `<div><label>${t(la
 function invoiceEditor(){
  const d=invoiceDraft;
  const savedInvoice=db.invoices.find(invoice=>invoice.id===d.id);
- const locked=d.payments.length>0||savedInvoice?.schema===2;
+ const locked=d.payments.length>0||savedInvoice?.schema===2||!!(savedInvoice&&d.changeOrderId);
  const scope=projects().find(row=>row.id===activeProject);
- const estimates=db.estimates.filter(estimate=>estimate.id===d.estimateId||invoiceEstimateAllowed(estimate,scope));
- $('app').innerHTML=`<div class="top"><h1>${t('Invoice editor')}</h1><button class="secondary" onclick="returnClient('Invoices')">${t('Back')}</button></div><div class="panel document-editor-panel"><label>${t('Linked estimate')}</label><select ${locked||d.changeOrderId?'disabled':''} onchange="linkInvoice(this.value)"><option value="">${t('Standalone')}</option>${estimates.map(e=>`<option value="${esc(e.id)}" ${d.estimateId===e.id?'selected':''}>${esc(e.client+' — '+e.project)} (${usd(sum(e))})</option>`).join('')}</select>${!d.estimateId&&!d.changeOrderId?`<label>${t('Choose client')}</label><select onchange="const c=db.clients.find(x=>x.id===this.value);if(c){invoiceDraft.clientId=c.id;invoiceDraft.client=c.name;invoiceDraft.address=c.address;invoiceDraft.documentLanguage=c.language||company().documentLanguage;invoiceEditor()}"><option value="">${t('Select client')}</option>${db.clients.filter(c=>!activeClient||c.id===activeClient).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>`:''}<div class="grid">${d.changeOrderId?`<p>${t('Linked change order')}: ${esc(changeOrderById(d.changeOrderId)?.order.number||'')}</p>`:''}${invField('client','Client name','text',!!(d.estimateId||d.changeOrderId))}${invField('address','Property address','text',!!(d.estimateId||d.changeOrderId))}${invField('project','Project name','text',!!(d.projectId||d.estimateId||d.changeOrderId))}${invField('number','Invoice number','text',true)}${invField('issue','Issue date','date')}${invField('due','Due date','date')}</div></div><div class="panel document-editor-panel"><label>${t('Payment type')}</label><select onchange="setPaymentType(this.value)">${['Deposit','Progress Payment','Final Payment','Full Payment','Custom Amount'].map(x=>`<option ${d.type===x?'selected':''} value="${x}">${t(x)}</option>`).join('')}</select><div class="grid">${invField('amount','Amount','number')}${invField('description','Invoice description (English)')}</div><label>${t('Payment instructions (English)')}</label><textarea oninput="invoiceDraft.instructions=this.value">${esc(d.instructions)}</textarea>${statusField('invoice','invoiceEditorStatus',d.status,'invoiceDraft.status=this.value;',invStatus(d))}<div id="invoiceTotals"></div><div class="form-actions"><button onclick="storeInvoice()">${t('Save invoice')}</button><button class="secondary" onclick="if(validateInvoice())invoicePreview(invoiceDraft,true)">${t('Preview / PDF')}</button>${savedInvoice?deleteButton('invoice',savedInvoice.id):''}</div></div>`;refreshInvoiceTotals()}
+ $('app').innerHTML=`<div class="top"><h1>${t('Invoice editor')}</h1><button class="secondary" onclick="returnClient('Invoices')">${t('Back')}</button></div><div class="panel document-editor-panel">${invoiceSourceSelect(d,scope,locked)}${!d.estimateId&&!d.changeOrderId?`<label>${t('Choose client')}</label><select onchange="const c=db.clients.find(x=>x.id===this.value);if(c){invoiceDraft.clientId=c.id;invoiceDraft.client=c.name;invoiceDraft.address=c.address;invoiceDraft.documentLanguage=c.language||company().documentLanguage;invoiceEditor()}"><option value="">${t('Select client')}</option>${db.clients.filter(c=>!activeClient||c.id===activeClient).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>`:''}<div class="grid">${d.changeOrderId?`<p>${t('Linked change order')}: ${esc(changeOrderById(d.changeOrderId)?.order.number||'')}</p>`:''}${invField('client','Client name','text',!!(d.estimateId||d.changeOrderId))}${invField('address','Property address','text',!!(d.estimateId||d.changeOrderId))}${invField('project','Project name','text',!!(d.projectId||d.estimateId||d.changeOrderId))}${invField('number','Invoice number','text',true)}${invField('issue','Issue date','date')}${invField('due','Due date','date')}</div></div><div class="panel document-editor-panel"><label>${t('Payment type')}</label><select onchange="setPaymentType(this.value)">${['Deposit','Progress Payment','Final Payment','Full Payment','Custom Amount'].map(x=>`<option ${d.type===x?'selected':''} value="${x}">${t(x)}</option>`).join('')}</select><div class="grid">${invField('amount','Amount','number')}${invField('description','Invoice description (English)')}</div><label>${t('Payment instructions (English)')}</label><textarea oninput="invoiceDraft.instructions=this.value">${esc(d.instructions)}</textarea>${statusField('invoice','invoiceEditorStatus',d.status,'invoiceDraft.status=this.value;',invStatus(d))}<div id="invoiceTotals"></div><div class="form-actions"><button onclick="storeInvoice()">${t('Save invoice')}</button><button class="secondary" onclick="if(validateInvoice())invoicePreview(invoiceDraft,true)">${t('Preview / PDF')}</button>${savedInvoice?deleteButton('invoice',savedInvoice.id):''}</div></div>`;refreshInvoiceTotals()}
 function invoiceSummary(d){
  const projectId=projectOf(d);
  const project=projects().find(p=>p.id===projectId && belongs(d,p.clientId));
@@ -692,8 +725,10 @@ function refreshInvoiceTotals(){
  const d=invoiceDraft,s=invoiceSummary(d);
  updateStatusReminder('invoice','invoiceEditorStatus',d.status?invStatus(d):'');
  const limit=d.estimateId?projectStats(d.estimateId,d.id):null;
+ const changeLimit=d.changeOrderId?changeOrderAvailable(d.changeOrderId,d.id):null;
  el.innerHTML=`${s?`<p>${t(s.label)}: ${usd(dollars(s.total))} · ${t('Previous payments')}: ${usd(dollars(s.previousPaid))} · ${t('Remaining contract amount')}: ${usd(dollars(Math.max(0,s.total-s.paid)))}</p>`:''}
   ${limit?`<p>${t('Available to invoice on this estimate')}: ${usd(dollars(limit.available))}</p>`:''}
+  ${changeLimit!==null?`<p>${t('Available to invoice on this change order')}: ${usd(dollars(changeLimit))}</p>`:''}
   <p class="total">${t('Amount due')}: ${usd(dollars(invoiceAmount(d)-received(d)))}</p>`;
 }
 function reconcileInvoiceEditor(state){
@@ -931,7 +966,7 @@ function invoicePreview(d,editing=false){if(d.schema!==2){preview(d,'INVOICE');r
  d=previewData.invoice;const s=previewData.summary,a=invoiceAmount(d),p=received(d);const pd=invoicePDFData(d,s);$('app').innerHTML=`<div class="row noprint"><button class="secondary" onclick="${editing?'invoiceEditor()':'returnClient(\'Invoices\')'}">${t('Back')}</button><button class="desktop-print" onclick="window.print()">${t('Print / Save as PDF')}</button><button id="shareEstimate">${t('Share PDF')}</button><button id="downloadEstimate">${t('Download PDF')}</button>${invoicePreviewDeleteAction(d.id)}<span id="shareStatus"></span></div>${statusReminderHTML('invoice',invStatus(d))}<div class="panel"><div class="top"><div>${companyHeader(d)}</div><div><h2>${dt(d,"INVOICE")}</h2><p>${esc(d.number)}<br>${dt(d,"Issued")}: ${esc(d.issue)}<br>${dt(d,"Due")}: ${esc(d.due)}</p></div></div><hr><p>${dt(d,"Bill to")}: <b>${esc(d.client)}</b><br>${esc(d.address)}</p><h2>${esc(d.project)}</h2>${s?`<p>${dt(d,s.label)}: ${usd(dollars(s.total))}<br>${dt(d,"Previous payments on other invoices")}: ${usd(dollars(s.previousPaid))}</p>`:''}<table><tr><th>${dt(d,"Description")}</th><th>${dt(d,"Amount")}</th></tr><tr><td>${esc(d.description||d.type)}</td><td>${usd(dollars(a))}</td></tr><tr><td>${dt(d,"Payments received on this invoice")}</td><td>${usd(dollars(p))}</td></tr></table><p class="total">${dt(d,"AMOUNT DUE")}: ${usd(dollars(a-p))}</p><p style="white-space:pre-wrap">${esc(d.instructions)}</p><p>${dt(d,"Thank you for your business!")}</p></div>`;bindPreviewPdf(pd,'INVOICE')}
 
 
-Object.assign(dict,{'Open client':'Открыть карточку','General information':'Основная информация','Back to clients':'К списку клиентов','Accepted estimates':'Принятые сметы','All active quotes':'Все действующие сметы','Actual material expenses':'Фактические расходы на материалы','Received payments':'Получено от клиента','Remaining on accepted estimates':'Остаток по принятым сметам','Received less materials':'Получено за вычетом материалов','Material expense log':'Учёт расходов на материалы','Add expense':'Добавить расход','Expense description':'Описание расхода','Date':'Дата','No records':'Нет записей','Not yet accepted':'Не принятые сметы не считаются задолженностью.','Financial note':'Получено за вычетом материалов — не чистая прибыль: труд, накладные расходы и налоги не вычтены.','Unlinked payments':'Платежи без привязки к смете','Estimate balance':'Остаток по смете','Remove expense?':'Удалить расход?','Invalid expense':'Проверьте дату и сумму расхода','Edit information':'Редактировать данные','Unassigned documents':'Документы без клиента','Client documents':'Документы клиента','Billed':'Выставлено','Quoted estimates':'Сумма смет','Estimated material costs':'Плановые затраты на материалы','Save expense':'Сохранить расход'});
+Object.assign(dict,{'Open client':'Открыть карточку','General information':'Основная информация','Back to clients':'К списку клиентов','Accepted estimates':'Принятые сметы','All active quotes':'Все действующие сметы','Actual material expenses':'Фактические расходы на материалы','Received payments':'Получено от клиента','Remaining on accepted estimates':'Остаток по принятым сметам','Received less materials':'Получено за вычетом материалов','Material expense log':'Учёт расходов на материалы','Add expense':'Добавить расход','Expense description':'Описание расхода','Date':'Дата','No records':'Нет записей','Not yet accepted':'Не принятые сметы не считаются задолженностью.','Financial note':'Получено за вычетом материалов — не чистая прибыль: труд, накладные расходы и налоги не вычтены.','Unlinked payments':'Платежи без привязки к смете или проекту','Estimate balance':'Остаток по смете','Remove expense?':'Удалить расход?','Invalid expense':'Проверьте дату и сумму расхода','Edit information':'Редактировать данные','Unassigned documents':'Документы без клиента','Client documents':'Документы клиента','Billed':'Выставлено','Quoted estimates':'Сумма смет','Estimated material costs':'Плановые затраты на материалы','Save expense':'Сохранить расход'});
 let activeClient=null,clientTab='General information';
 function clientFor(d){if(d.clientId)return db.clients.find(c=>c.id===d.clientId);if(d.estimateId){const e=db.estimates.find(x=>x.id===d.estimateId);if(e)return clientFor(e)}const matches=db.clients.filter(c=>c.name.trim().toLowerCase()===String(d.client||'').trim().toLowerCase());const exact=matches.filter(c=>String(c.address||'').trim().toLowerCase()===String(d.address||'').trim().toLowerCase());return exact.length===1?exact[0]:matches.length===1?matches[0]:null}
 function belongs(d,cid){return clientFor(d)?.id===cid}
@@ -1091,7 +1126,7 @@ function invoiceRecordTable(invoices,showClient=false,extraActions=()=>''){
   };
  }));
 }
-function clientCard(){const c=db.clients.find(x=>x.id===activeClient);if(!c){go('Clients');return}const es=db.estimates.filter(x=>belongs(x,c.id)),ins=db.invoices.filter(x=>belongs(x,c.id)),accepted=es.filter(e=>e.status==='Accepted'),quoted=es.filter(e=>e.status!=='Declined').reduce((a,e)=>a+cents(sum(e)),0),contract=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+cents(sum(e)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).budget,0),paid=ins.reduce((a,d)=>a+received(d),0),spent=(c.expenses||[]).reduce((a,x)=>a+cents(x.amount),0),remaining=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+Math.max(0,cents(sum(e))-ins.filter(d=>d.estimateId===e.id).reduce((b,d)=>b+received(d),0)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).remaining,0),unlinked=ins.filter(d=>!d.estimateId).reduce((a,d)=>a+received(d),0);const metric=(k,v)=>`<div class="panel metriccard"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`;
+function clientCard(){const c=db.clients.find(x=>x.id===activeClient);if(!c){go('Clients');return}const es=db.estimates.filter(x=>belongs(x,c.id)),ins=db.invoices.filter(x=>belongs(x,c.id)),accepted=es.filter(e=>e.status==='Accepted'),quoted=es.filter(e=>e.status!=='Declined').reduce((a,e)=>a+cents(sum(e)),0),contract=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+cents(sum(e)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).budget,0),paid=ins.reduce((a,d)=>a+received(d),0),spent=(c.expenses||[]).reduce((a,x)=>a+cents(x.amount),0),remaining=accepted.filter(e=>!projectOf(e)).reduce((a,e)=>a+Math.max(0,cents(sum(e))-ins.filter(d=>d.estimateId===e.id).reduce((b,d)=>b+received(d),0)),0)+projects().filter(p=>p.clientId===c.id).reduce((a,p)=>a+projectNumbers(p).remaining,0),unlinked=ins.filter(d=>!d.estimateId&&!projectOf(d)).reduce((a,d)=>a+received(d),0);const metric=(k,v)=>`<div class="panel metriccard"><div class="muted">${t(k)}</div><div class="metric">${usd(dollars(v))}</div></div>`;
 $('app').innerHTML=`<div class="top noprint"><button class="secondary" onclick="go('Clients')">← ${t('Back to clients')}</button><button type="button" class="secondary client-delete-button" data-id="${esc(c.id)}" onclick="requestDeleteClient(this.dataset.id)">${esc(t('Delete client'))}</button></div><h1 style="margin-top:20px">${esc(c.name)}</h1><p class="muted">${esc(c.phone)} · ${esc(c.address)}</p><div class="grid clientmetrics">${metric('Project budget',contract)}${metric('Received payments',paid)}${metric('Actual expenses',spent)}${metric('Receipts less expenses',paid-spent)}${metric('Project remaining',remaining)}</div><p class="muted">${t('Only recorded expenses are included.')} ${t('Not yet accepted')} ${t('Unlinked payments')}: ${usd(dollars(unlinked))}</p>${statusAttentionSummary({estimates:es,invoices:ins,contracts:contracts().filter(d=>d.clientId===c.id),projects:projects().filter(p=>p.clientId===c.id),changes:projects().filter(p=>p.clientId===c.id).flatMap(changeOrders)},false)}<div class="clienttabs noprint">${['General information','Estimates','Invoices','Contracts','Projects'].map(k=>`<button class="${clientTab===k?'':'secondary'}" onclick="clientTab='${k}';clientCard()">${t(k)}${k==='Estimates'?' ('+es.length+')':k==='Invoices'?' ('+ins.length+')':k==='Contracts'?' ('+contracts().filter(d=>d.clientId===c.id).length+')':''}</button>`).join('')}</div><div id="clientTabBody"></div>`;
 const body=$('clientTabBody');if(clientTab==='General information'){body.innerHTML=`<div class="panel"><div class="top"><h3>${t('General information')}</h3><button class="secondary" onclick="editCardInfo()">${t('Edit information')}</button></div><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label>${esc(c[k.toLowerCase()]||'—')}</div>`).join('')}</div><p>${t('All active quotes')}: <b>${usd(dollars(quoted))}</b></p><p>${t('Estimated material costs')}: <b>${usd(es.filter(e=>e.status!=='Declined'&&enabled(e,'materials')).reduce((a,e)=>a+(+e.materials||0),0))}</b></p></div><div class="panel"><h3>${t('Expenses')}</h3>${expenseFields(c)}<p><button onclick="addExpense()">+ ${t('Add expense')}</button></p>${expenseTable(c.expenses||[])}</div>`}else if(clientTab==='Estimates'){body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3><button onclick="newEstimate()">${t('+ New estimate')}</button></div>${estimateRecordTable(es)}</div>`}else if(clientTab==='Projects'){body.innerHTML=projectList(c.id)}else if(clientTab==='Contracts'){body.innerHTML=contractsList(c)}else{body.innerHTML=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3><button onclick="newInvoice()">+ ${t('New invoice')}</button></div>${invoiceRecordTable(ins)}</div>`}}
 function editCardInfo(){const c=db.clients.find(x=>x.id===activeClient);$('clientTabBody').innerHTML=`<div class="panel"><div class="grid">${['Name','Email','Phone','Address'].map(k=>`<div><label>${t(k)}</label><input id="card${k}" value="${esc(c[k.toLowerCase()]||'')}"></div>`).join('')}</div><p class="row"><button onclick="saveCardInfo()">${t('Save changes')}</button><button class="secondary" onclick="clientCard()">${t('Cancel')}</button></p></div>`}
