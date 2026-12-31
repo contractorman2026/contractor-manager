@@ -19,8 +19,9 @@ from .payments_api import payments_router
 from .estimate_invoices_api import estimate_invoice_router
 from .team import TeamAuth
 from .calendar_sync import CalendarSync, calendar_router
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 import sqlite3
+import stat
 from urllib.parse import urlsplit
 from ipaddress import IPv4Address, IPv4Network
 ROOT=pathlib.Path(__file__).resolve().parent.parent
@@ -33,16 +34,41 @@ def private_lan_ip(value):
         return False
     return any(address in network for network in PRIVATE_LAN)
 
-def mobile_data_directory():
-    # Never reuse FOXF_FIX_DATA or the normal production DB in LAN mode.
-    directory = ROOT / '.mobile-test-data'
+def mobile_data_directory(*, share_dev_data=False):
+    # The only permitted shared directory is the repository's test DB.
+    directory = ROOT / ('.dev-data' if share_dev_data else '.mobile-test-data')
     if directory.is_symlink() or directory.resolve() != directory:
         raise ValueError("Mobile test data directory must not be a symlink")
     for name in ('foxfix.db','foxfix.db-wal','foxfix.db-shm','foxfix.db-journal','Backups','PrivateFiles','TestMailbox'):
         path = directory / name
         if path.is_symlink() or (path.is_file() and path.stat().st_nlink > 1):
             raise ValueError("Mobile test data must not link to another installation")
+    if share_dev_data and not (directory / 'foxfix.db').is_file():
+        raise ValueError("Existing .dev-data/foxfix.db not found; use the repository containing your test database")
     return directory
+
+@contextmanager
+def test_data_server_lock(data):
+    """Hold a process-level lock across Uvicorn worker reloads on macOS/Linux."""
+    try:
+        import fcntl
+    except ImportError:
+        # Windows does not use this macOS LAN sharing workflow.
+        yield
+        return
+    data.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(data / '.server.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError("Invalid test server lock file")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another test server is using this database. Stop it with Ctrl+C first.") from None
+        yield
+    finally:
+        os.close(fd)
 
 def create_app(store,port=8765, *, read_finances=None, deliver_verification=None, local_calendar_owner_id=None, mobile_test_host=None):
     public_origin = os.environ.get("FOXF_FIX_PUBLIC_ORIGIN")
@@ -261,9 +287,14 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument('--test-mailbox', action='store_true', help='Write verification codes to private files in the explicit development data directory'); p.add_argument('--port',type=int,default=8765); p.add_argument('--no-browser',action='store_true')
     p.add_argument('--reload',action='store_true',help='Automatically restart development server after backend Python changes (requires isolated FOXF_FIX_DATA)')
     p.add_argument('--mobile-test', metavar='PRIVATE_IP', help='LAN test mode: bind to this private IPv4 address and use .mobile-test-data only (HTTP, fake records)')
+    p.add_argument('--share-dev-data',action='store_true',help='With --mobile-test only: use the existing repository .dev-data test database after a verified backup')
     p.add_argument('--local-calendar-owner-id', type=int,
                    help='Assign Mac calendar access to an existing owner on this installation')
     a=p.parse_args()
+    if a.share_dev_data and a.mobile_test is None:
+        p.error("--share-dev-data requires --mobile-test")
+    if a.share_dev_data and os.name != "posix":
+        p.error("Shared development mode currently requires macOS or Linux")
     if a.local_calendar_owner_id is not None and a.local_calendar_owner_id < 1:
         p.error("--local-calendar-owner-id must be positive")
     os.umask(0o077)
@@ -275,7 +306,7 @@ def main():
         if os.environ.get("FOXF_FIX_PUBLIC_ORIGIN") or os.environ.get("FOXF_FIX_ICLOUD_KEY") or a.local_calendar_owner_id is not None:
             p.error("--mobile-test cannot use cloud or Mac calendar configuration")
         try:
-            data = mobile_data_directory()
+            data = mobile_data_directory(share_dev_data=a.share_dev_data)
             data.mkdir(mode=0o700, exist_ok=True)
         except (ValueError, OSError) as exc:
             p.error(str(exc))
@@ -290,6 +321,25 @@ def main():
     url=f'http://{bind_host}:{a.port}/'
     if a.mobile_test is not None:
         print("MOBILE TEST ONLY: unencrypted HTTP; trusted private Wi-Fi, synthetic records and a unique test password only. Do not forward this port.", flush=True)
+    # Explicit shared mode must never silently launch against a fresh DB or
+    # another configured data directory. Backup before the first worker starts.
+    from contextlib import nullcontext
+    lock = test_data_server_lock(data) if data == ROOT / '.dev-data' or a.mobile_test is not None else nullcontext()
+    try:
+        with lock:
+            if a.share_dev_data:
+                from tools.backup_private_data import copy_data
+                backup_parent = data / 'Backups'
+                backup_parent.mkdir(mode=0o700, exist_ok=True)
+                backup = copy_data(data / 'foxfix.db', backup_parent)
+                print("Shared TEST database backup:", backup, flush=True)
+            launch_server(config, a, bind_host, url)
+    except (ValueError, OSError, sqlite3.DatabaseError) as exc:
+        p.error(str(exc))
+
+def launch_server(config, a, bind_host, url):
+    import uvicorn
+    data = pathlib.Path(config['data'])
     print('Fox-Fix:',url,'\nDatabase:',data/'foxfix.db',flush=True)
     if a.reload:
         os.environ["_FOXF_FIX_RELOAD_CONFIG"]=json.dumps(config)
