@@ -267,11 +267,34 @@ def projects_router(store, auth, *, read_finances=None):
             row = find_record(customer.get("expenses", []), rid, "Expense")
         else:
             row = find_record(data.get(kind+"s", []), rid, kind)
-            if estimate_client(data["clients"], row)["id"] != owner:
+            source = None
+            if row.get("estimateId"):
+                matches = [e for e in data["estimates"] if str(e.get("id")) == str(row["estimateId"])]
+                if matches:
+                    source = find_record(matches, str(row["estimateId"]), "Estimate")
+            if estimate_client(data["clients"], row if row.get("clientId") or not source else source)["id"] != owner:
                 raise HTTPException(422, "Document belongs to a different client")
-            if (row.get("status") == "Signed" or row.get("changeOrderId") or
-                    any(e.get("id") == row.get("estimateId") for e in data["estimates"] if row.get("estimateId"))):
+            if row.get("status") == "Signed" or row.get("changeOrderId"):
                 raise HTTPException(409, "Project is fixed by the source document")
+            if source:
+                # An unassigned invoice can attach its entire estimate group. Never
+                # override a source already assigned to a project via an invoice.
+                if kind != "invoice" or not target or source.get("projectId"):
+                    raise HTTPException(409, "Project is fixed by the source document")
+                if estimate_client(data["clients"], source)["id"] != owner:
+                    raise HTTPException(422, "Estimate belongs to a different client")
+                row = source
+            if kind == "estimate" or source:
+                # A source assignment changes the effective project of its dependent
+                # documents. Do not silently pull them out of another project.
+                for key in ("invoices", "contracts", "archivedInvoices"):
+                    for linked in data.get(key, []):
+                        if str(linked.get("estimateId") or "") != str(row["id"]):
+                            continue
+                        if linked.get("clientId") and linked["clientId"] != owner:
+                            raise HTTPException(422, "Linked document belongs to a different client")
+                        if linked.get("projectId") and (not target or linked["projectId"] != target["id"]):
+                            raise HTTPException(409, "Linked document belongs to another project")
         row["projectId"] = target["id"] if target else ""
         return {"revision": save(request, state)}
 

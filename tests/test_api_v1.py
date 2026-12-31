@@ -95,6 +95,60 @@ class ContactApiTests(unittest.TestCase):
         self.assertEqual([p["id"] for p in data["projects"]],["other"])
         self.assertEqual(data["estimates"][0]["projectId"],"other")
 
+    def test_attach_saved_documents_to_later_project_preserves_history(self):
+        payment = dict(date="2026-12-10",method="Cash",amount="25.00")
+        self.data.update(
+            estimates=[dict(id="e",clientId="same",status="Accepted",project="Original label",
+                            items=[dict(qty=1,rate=100)]),
+                       dict(id="draft",clientId="same",status="Draft",items=[dict(qty=1,rate=300)])],
+            invoices=[dict(id="linked",estimateId="e",schema=2,status="Sent",amount="40.00",payments=[payment]),
+                      dict(id="sibling",estimateId="e",status="Paid",items=[dict(qty=1,rate=10)]),
+                      dict(id="standalone",clientId="same",schema=2,status="Sent",amount="20.00",
+                           payments=[dict(date="2026-12-10",method="Cash",amount="5.00")])],
+            contracts=[dict(id="signed",clientId="same",estimateId="e",status="Signed",amount="100.00")])
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        from uuid import uuid4
+        pid=str(uuid4())
+        url=f"/api/v1/projects/{pid}"
+        self.owner.put(url,headers=self.legacy,json=dict(revision=2,clientId="same",name="Later project",
+                                                        status="In Progress")).raise_for_status()
+        self.assertEqual(self.owner.get(url+"/financial-summary",headers=self.legacy).json()["receivedCents"],0)
+        def attach(kind,rid,revision):
+            return self.owner.put(f"{url}/assignments/{kind}/{rid}",headers=self.legacy,
+                                  json=dict(revision=revision,projectId=pid))
+        self.assertEqual(attach("invoice","linked",2).status_code,409)
+        attach("invoice","linked",3).raise_for_status()
+        self.assertEqual(attach("invoice","linked",4).status_code,409)
+        attach("invoice","standalone",4).raise_for_status()
+        attach("estimate","draft",5).raise_for_status()
+        result=self.owner.get(url+"/financial-summary",headers=self.legacy).json()
+        self.assertEqual({k:result[k] for k in ("budgetCents","receivedCents","billedCents","unpaidInvoiceCents")},
+                         dict(budgetCents=10000,receivedCents=4000,billedCents=7000,unpaidInvoiceCents=3000))
+        data=self.owner.get("/api/state",headers=self.legacy).json()["data"]
+        self.assertEqual(data["estimates"],[e|{"projectId":pid} for e in self.data["estimates"]])
+        self.assertEqual(data["invoices"],self.data["invoices"][:2]+[self.data["invoices"][2]|{"projectId":pid}])
+        self.assertEqual(data["contracts"],self.data["contracts"])
+
+    def test_attach_rejects_conflicting_projects_and_clients(self):
+        self.data["clients"].append(dict(id="other-client",name="Other"))
+        self.data.update(projects=[dict(id="p",clientId="same"),dict(id="q",clientId="same"),
+                                   dict(id="r",clientId="other-client")],
+            estimates=[dict(id="e",clientId="same",status="Accepted",items=[dict(qty=1,rate=100)]),
+                       dict(id="foreign",clientId="other-client",status="Accepted",items=[])],
+            invoices=[dict(id="linked",estimateId="e",clientId="same",projectId="q",schema=2,status="Sent",amount=10),
+                      dict(id="unassigned",estimateId="e",schema=2,status="Sent",amount=10)])
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        def attempt(project,kind,rid):
+            return self.owner.put(f"/api/v1/projects/{project}/assignments/{kind}/{rid}",headers=self.legacy,
+                                  json=dict(revision=2,projectId=project))
+        self.assertEqual(attempt("p","invoice","unassigned").status_code,409)
+        self.assertEqual(attempt("p","estimate","e").status_code,409)
+        self.assertEqual(attempt("p","estimate","foreign").status_code,422)
+        self.assertEqual(attempt("r","invoice","unassigned").status_code,422)
+        self.assertEqual(self.owner.get("/api/state",headers=self.legacy).json()["revision"],2)
+        attempt("q","estimate","e").raise_for_status()
+        self.assertEqual(self.owner.get("/api/v1/projects/q/financial-summary",headers=self.legacy).json()["billedCents"],2000)
+
     def test_immutable_signed_pdf(self):
         self.data["contracts"] = [dict(id="c",status="Signed")]
         self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
