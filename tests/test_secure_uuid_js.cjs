@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname,'../frontend/secure-uuid.js'),'utf8');
+const crypto = {getRandomValues: bytes => { bytes.fill(255); return bytes; }};
+vm.runInNewContext(source,{crypto});
+assert.equal(crypto.randomUUID(),'ffffffff-ffff-4fff-bfff-ffffffffffff');
+const existing = () => 'native';
+const nativeCrypto = {randomUUID: existing};
+vm.runInNewContext(source,{crypto:nativeCrypto});
+assert.equal(nativeCrypto.randomUUID,existing);
+console.log('LAN UUID uses cryptographic randomness and respects native implementation');

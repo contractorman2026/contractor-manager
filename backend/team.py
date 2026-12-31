@@ -91,7 +91,7 @@ class TeamAuth(Auth):
             p=dict(zip(('email','name','language'),row))
         cloud = getattr(self, "icloud_calendar_access", False)
         return {**p,'company':self.company_name(i['company_id']),'companyId':i['company_id'],'role':i['role'],'teamEnabled':self.team_enabled(i['company_id']),
-                'localCalendarAccess':not getattr(self,"secure_session_cookie",False) and self.can_manage_local_calendar(i),
+                'localCalendarAccess':not getattr(self,"mobile_test_mode",False) and not getattr(self,"secure_session_cookie",False) and self.can_manage_local_calendar(i),
                 'icloudCalendarAccess':cloud and i['role']=='owner'}
     def can_manage_local_calendar(self, identity):
         if not identity or identity["role"] != "owner":

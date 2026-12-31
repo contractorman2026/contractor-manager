@@ -22,11 +22,36 @@ from .calendar_sync import CalendarSync, calendar_router
 from contextlib import asynccontextmanager
 import sqlite3
 from urllib.parse import urlsplit
+from ipaddress import IPv4Address, IPv4Network
 ROOT=pathlib.Path(__file__).resolve().parent.parent
+PRIVATE_LAN = tuple(IPv4Network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))
 
-def create_app(store,port=8765, *, read_finances=None, deliver_verification=None, local_calendar_owner_id=None):
+def private_lan_ip(value):
+    try:
+        address = IPv4Address(value)
+    except (ValueError, TypeError):
+        return False
+    return any(address in network for network in PRIVATE_LAN)
+
+def mobile_data_directory():
+    # Never reuse FOXF_FIX_DATA or the normal production DB in LAN mode.
+    directory = ROOT / '.mobile-test-data'
+    if directory.is_symlink() or directory.resolve() != directory:
+        raise ValueError("Mobile test data directory must not be a symlink")
+    for name in ('foxfix.db','foxfix.db-wal','foxfix.db-shm','foxfix.db-journal','Backups','PrivateFiles','TestMailbox'):
+        path = directory / name
+        if path.is_symlink() or (path.is_file() and path.stat().st_nlink > 1):
+            raise ValueError("Mobile test data must not link to another installation")
+    return directory
+
+def create_app(store,port=8765, *, read_finances=None, deliver_verification=None, local_calendar_owner_id=None, mobile_test_host=None):
     public_origin = os.environ.get("FOXF_FIX_PUBLIC_ORIGIN")
     icloud_key = os.environ.get("FOXF_FIX_ICLOUD_KEY")
+    if mobile_test_host is not None:
+        if not private_lan_ip(mobile_test_host):
+            raise ValueError("Mobile testing requires a private IPv4 address")
+        if public_origin or icloud_key or local_calendar_owner_id is not None:
+            raise ValueError("Mobile testing cannot connect an external calendar or public origin")
     if public_origin:
         public = urlsplit(public_origin)
         if (public.scheme != "https" or not public.hostname or public.username is not None
@@ -36,8 +61,9 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
         raise ValueError("FOXF_FIX_ICLOUD_KEY requires FOXF_FIX_PUBLIC_ORIGIN")
     auth=TeamAuth(store.path,local_calendar_owner_id=local_calendar_owner_id)
     auth.secure_session_cookie = bool(public_origin)
+    auth.mobile_test_mode = mobile_test_host is not None
     auth.icloud_calendar_access = icloud_key is not None
-    calendar=CalendarSync(store,auth,icloud_key=icloud_key,local_enabled=False) if public_origin else CalendarSync(store,auth)
+    calendar=CalendarSync(store,auth,icloud_key=icloud_key,local_enabled=False) if public_origin else CalendarSync(store,auth,local_enabled=mobile_test_host is None)
     @asynccontextmanager
     async def lifespan(app):
         calendar.start()
@@ -59,7 +85,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     app.include_router(documents_router(store,auth))
     app.include_router(payments_router(store,auth))
     app.include_router(estimate_invoice_router(store,auth))
-    host=f'127.0.0.1:{port}'; origin='http://'+host
+    host=f"{mobile_test_host or '127.0.0.1'}:{port}"; origin='http://'+host
     if public_origin:
         host, origin = public.netloc, public_origin
     session_routes = {'/api/auth/'+action for action in ('status','register','login','reset')}
@@ -68,6 +94,8 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     @app.middleware('http')
     async def guard(request,call_next):
         path = request.url.path
+        if mobile_test_host is not None and (request.client is None or not private_lan_ip(request.client.host)):
+            return JSONResponse({},403)
         if request.headers.get('host')!=host:return JSONResponse({},403)
         if path.startswith('/api/') and (request.headers.get('x-foxfix')!='local' or request.headers.get('origin') not in (None,origin)):return JSONResponse({},403)
         identity=auth.identity(request)
@@ -88,7 +116,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     def index(request:Request):return FileResponse(ROOT/'frontend'/(('index.html' if auth.identity(request)['role']=='owner' else 'staff.html') if auth.valid(request) else 'login.html'))
     @app.get('/assets/{name}')
     def asset(name:str):
-        if name not in ('app.js','style.css','login.js','settings.js','account.js','es.js','team.js','staff.js','workspace.js','workspace.css','change-orders.js','calendar.js'):return JSONResponse({},404)
+        if name not in ('app.js','style.css','login.js','settings.js','account.js','es.js','team.js','staff.js','workspace.js','workspace.css','change-orders.js','calendar.js','secure-uuid.js'):return JSONResponse({},404)
         return FileResponse(ROOT/'frontend'/name)
     @app.get('/api/v1/auth/status')
     @app.get('/api/auth/status')
@@ -209,7 +237,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     def staff_view(request:Request):return auth.staff_view(store,request.state.identity)
     return app
 
-def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None):
+def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None, mobile_test_host=None):
     data = pathlib.Path(data)
     delivery = None
     if test_mailbox:
@@ -220,7 +248,7 @@ def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None)
             with tempfile.NamedTemporaryFile(mode="w",dir=mailbox,delete=False,suffix=".json") as message:
                 json.dump({"email":email,"token":token},message)
     return create_app(Store(data/'foxfix.db'),port,deliver_verification=delivery,
-                      local_calendar_owner_id=local_calendar_owner_id)
+                      local_calendar_owner_id=local_calendar_owner_id, mobile_test_host=mobile_test_host)
 
 
 def reload_app():
@@ -232,6 +260,7 @@ def main():
     import uvicorn
     p=argparse.ArgumentParser(); p.add_argument('--test-mailbox', action='store_true', help='Write verification codes to private files in the explicit development data directory'); p.add_argument('--port',type=int,default=8765); p.add_argument('--no-browser',action='store_true')
     p.add_argument('--reload',action='store_true',help='Automatically restart development server after backend Python changes (requires isolated FOXF_FIX_DATA)')
+    p.add_argument('--mobile-test', metavar='PRIVATE_IP', help='LAN test mode: bind to this private IPv4 address and use .mobile-test-data only (HTTP, fake records)')
     p.add_argument('--local-calendar-owner-id', type=int,
                    help='Assign Mac calendar access to an existing owner on this installation')
     a=p.parse_args()
@@ -240,14 +269,27 @@ def main():
     os.umask(0o077)
     production = pathlib.Path.home()/'Library'/'Application Support'/'Fox-Fix'
     data=pathlib.Path(os.environ.get('FOXF_FIX_DATA',str(production))).resolve()
-    if a.test_mailbox or a.reload:
+    if a.mobile_test is not None:
+        if not private_lan_ip(a.mobile_test):
+            p.error("--mobile-test requires a private IPv4 address (e.g. 192.168.1.105)")
+        if os.environ.get("FOXF_FIX_PUBLIC_ORIGIN") or os.environ.get("FOXF_FIX_ICLOUD_KEY") or a.local_calendar_owner_id is not None:
+            p.error("--mobile-test cannot use cloud or Mac calendar configuration")
+        try:
+            data = mobile_data_directory()
+            data.mkdir(mode=0o700, exist_ok=True)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+    elif a.test_mailbox or a.reload:
         if not os.environ.get("FOXF_FIX_DATA") or data == production.resolve():
             p.error(("--reload" if a.reload else "--test-mailbox")+" requires an isolated FOXF_FIX_DATA directory")
     if a.reload and (os.environ.get("FOXF_FIX_PUBLIC_ORIGIN") or os.environ.get("FOXF_FIX_ICLOUD_KEY")):
         p.error("--reload is for local development only")
     config=dict(data=str(data),port=a.port,test_mailbox=a.test_mailbox,
-                local_calendar_owner_id=a.local_calendar_owner_id)
-    url=f'http://127.0.0.1:{a.port}/'
+                local_calendar_owner_id=a.local_calendar_owner_id,mobile_test_host=a.mobile_test)
+    bind_host = a.mobile_test or '127.0.0.1'
+    url=f'http://{bind_host}:{a.port}/'
+    if a.mobile_test is not None:
+        print("MOBILE TEST ONLY: unencrypted HTTP; trusted private Wi-Fi, synthetic records and a unique test password only. Do not forward this port.", flush=True)
     print('Fox-Fix:',url,'\nDatabase:',data/'foxfix.db',flush=True)
     if a.reload:
         os.environ["_FOXF_FIX_RELOAD_CONFIG"]=json.dumps(config)
@@ -255,9 +297,9 @@ def main():
         # are served directly from disk and need only a browser refresh.
         if not a.no_browser: threading.Timer(1,lambda:webbrowser.open(url)).start()
         uvicorn.run("backend.main:reload_app",factory=True,reload=True,
-                    reload_dirs=[str(ROOT/'backend')],host='127.0.0.1',port=a.port,access_log=False)
+                    reload_dirs=[str(ROOT/'backend')],host=bind_host,port=a.port,access_log=False,proxy_headers=a.mobile_test is None)
     else:
         app=runtime_app(**config)
         if not a.no_browser: threading.Timer(1,lambda:webbrowser.open(url)).start()
-        uvicorn.run(app,host='127.0.0.1',port=a.port,access_log=False)
+        uvicorn.run(app,host=bind_host,port=a.port,access_log=False,proxy_headers=a.mobile_test is None)
 if __name__=='__main__':main()
