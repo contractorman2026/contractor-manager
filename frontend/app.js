@@ -1717,13 +1717,80 @@ function projectFinancialPanel(n){
   const retry={en:'Retry',es:'Reintentar',ru:'Повторить'};
   return `<div class="panel" role="status">${message[lang]} <button class="secondary" onclick="projectCard()">${retry[lang]}</button></div>`;
  }
- const figures=[['Original project value',n.initialBudgetCents],['Approved change orders',n.approvedChangesCents],['Project budget',n.budgetCents],['Issued invoices',n.billedCents],['Project receipts',n.receivedCents],['Unpaid issued invoices',n.unpaidInvoiceCents],['Remaining to invoice',n.unbilledCents],['Remaining contract amount',n.outstandingContractCents],['Actual expenses',n.actualCostCents],['Projected profit at current costs',n.projectedProfitCents],['Receipts less expenses',n.cashResultCents]];
- if(n.overpaymentCents>0)figures.push(['Overpayment',n.overpaymentCents]);
- if(n.overbilledCents>0)figures.push(['Overbilled',n.overbilledCents]);
- const metric=(k,value)=>`<div class="panel metriccard"><div class="muted">${t(k)}</div><div class="metric">${esc(value)}</div></div>`;
- return `<div class="grid clientmetrics project-metrics">${figures.filter(([k])=>!n.compact||['Project budget','Project receipts','Actual expenses','Remaining contract amount','Overpayment','Overbilled'].includes(k)).map(([k,v])=>metric(k,v==null?'—':usd(dollars(v)))).join('')}${n.compact?'':metric('Projected margin',n.marginPercent==null?'—':n.marginPercent.toLocaleString(lang,{maximumFractionDigits:2})+'%')}</div><p class="muted">${t('Only recorded expenses are included.')} ${n.contractConflict?t('Multiple signed contracts for one estimate — review required.'):''}</p>`;
+ const short=[['Project total',n.budgetCents],['Received',n.receivedCents],['Expenses',n.actualCostCents],['Payments − expenses',n.cashResultCents]];
+ const other=[['Original project value',n.initialBudgetCents],['Approved change orders',n.approvedChangesCents],['Issued invoices',n.billedCents],['Unpaid issued invoices',n.unpaidInvoiceCents],['Remaining to invoice',n.unbilledCents],['Remaining contract amount',n.outstandingContractCents],['Projected profit at current costs',n.projectedProfitCents]];
+ const money=v=>v==null?'—':usd(dollars(v));
+ const alerts=[['Overpayment',n.overpaymentCents],['Overbilled',n.overbilledCents]].filter(([,v])=>v>0);
+ const item=(k,value)=>`<div><dt>${t(k)}</dt><dd>${esc(value)}</dd></div>`;
+ return `<section class="panel project-money">
+ <dl class="project-totals">${short.map(([k,v])=>item(k,money(v))).join('')}</dl>
+ ${alerts.map(([k,v])=>`<strong role="status">${t(k)}: ${esc(money(v))}</strong>`).join('')}
+ ${n.contractConflict?`<strong role="status">${t('Multiple signed contracts for one estimate — review required.')}</strong>`:''}
+ ${n.compact?'':`<details><summary>${t('All metrics')}</summary><dl class="project-breakdown">
+ ${other.map(([k,v])=>item(k,money(v))).join('')}
+ ${item('Projected margin',n.marginPercent==null?'—':n.marginPercent.toLocaleString(lang,{maximumFractionDigits:2})+'%')}
+ </dl><p class="muted">${t('Only recorded expenses are included.')}</p></details>`}</section>`;
 }
-function projectCard(){const restore=projectQuickContext?.pid===activeProject?projectQuickContext:null;if(restore){projectQuickContext=null;projectTab=restore.tab}let n;try{n=loadProjectFinancials(activeProject)}catch{n=null}const p=projects().find(x=>x.id===activeProject);if(!p||!projectOwner(p)){projectBack();return}const c=projectOwner(p),d=projectDocs(p);const tabs=['Overview','Estimates','Contracts','Invoices','Change Orders','Expenses','Tasks','Schedule','Photos','Documents','Notes','Activity Log','Link documents','Team'].filter(k=>k!=='Team'||ownerProfile.teamEnabled);if(!tabs.includes(projectTab))projectTab='Overview';const btn=(label,code)=>`<button class="secondary" onclick="${code}">${t(label)}</button>`;const assign=(kind,x)=>(kind==='contract'&&x.status==='Signed'||x.changeOrderId)?'':assignmentSource(x)&&(kind!=='invoice'||assignmentSource(x).projectId)?`<small>${t('Linked through estimate')}</small>`:`<button class="secondary" data-id="${esc(x.id)}" onclick="projectAssign('${kind}',this.dataset.id)">${t('Assign')}</button>`;const row=(x,kind,amount,actions)=>`<tr><td>${esc(x.number||x.description||x.project||'—')}</td><td>${kind==='estimate'?estimateStatusHTML(x.status):`<span>${esc(t(kind==='invoice'?invStatus(x):x.status||''))}</span>${kind==='expense'?'':statusReminderHTML(kind,kind==='invoice'?invStatus(x):x.status)}`}</td><td>${usd(amount)}</td><td>${actions} ${assign(kind,x)}</td></tr>`;const table=(rows)=>`<div class="scroll"><table><tr><th>${t('Description')}</th><th>${t('Status')}</th><th>${t('Amount')}</th><th></th></tr>${rows.join('')||`<tr><td colspan="4">${t('No records')}</td></tr>`}</table></div>`;let body='';if(projectTab==='Overview'){body=`<div class="panel"><h3>${t('Description')}</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.notes||t('No records'))}</p></div>${projectProgressHTML(p)}`}else if(projectTab==='Tasks'){body=projectTasks(p)}else if(projectTab==='Estimates'){
+function mobileCreate(){
+ if(page==='ProjectCard'){projectQuickAction();return}
+ const cid=page==='ClientCard'?activeClient:'';
+ const options=[
+  ['+ Add client',()=>{go('Clients');clientFormDialog()}],
+  ['New project',()=>projectForm('',cid)],
+  ['Create estimate',()=>{activeProject=null;activeClient=cid||null;newEstimate()}],
+  ['Create invoice',()=>{activeProject=null;activeClient=cid||null;newInvoice()}]
+ ];
+ const dlg=foxDialog('Create','<div class="project-quick-actions">'+options.map(([label])=>`<button class="secondary">${esc(t(label))}</button>`).join('')+'</div>','Close',()=>true);
+ $('foxConfirm').hidden=true;
+ dlg.querySelectorAll('.project-quick-actions button').forEach((button,i)=>button.onclick=()=>{dlg.close();options[i][1]()});
+}
+function projectGroups(team){
+ return {Overview:[],Finances:['Estimates','Invoices','Expenses','Change Orders'],Work:['Tasks','Schedule',...(team?['Team']:[])],Files:['Contracts','Photos','Documents'],More:['Notes','Activity Log','Link documents']};
+}
+function switchProjectSection(key){
+ if(projectTab!==key){fileCategory='';fileFrom='';fileTo='';filePage=0}
+ projectTab=key;
+ projectCard();
+ const tab=document.querySelector('.project-sections [aria-current]');
+ tab?.focus({preventScroll:true});
+ if(tab && tab.getBoundingClientRect().top<0)tab.scrollIntoView({block:'start'});
+}
+function projectNavigation(groups,group,p,d){
+ const counts={Estimates:d.es.length,Invoices:d.ins.length,Contracts:d.cs.length,Expenses:d.xs.length,'Change Orders':changeOrders(p).length,Tasks:projectProgress(p).total,Notes:p.internalNotes?.length||0};
+ const nav=`<div class="project-sections" role="group" aria-label="${t('Project sections')}">${Object.keys(groups).map(k=>`<button ${group===k?'aria-current="true"':''} onclick="switchProjectSection('${k}')">${t(k)}</button>`).join('')}</div>`;
+ if(group==='Overview')return nav;
+ if(projectTab!==group)return nav+`<button class="project-up" onclick="switchProjectSection('${group}')">‹ ${t(group)}</button> <strong>${t(projectTab)}</strong>`;
+ return nav+`<div class="panel project-choices">${groups[group].map(key=>`<button onclick="switchProjectSection('${key}')"><span>${t(key)}</span>${counts[key]!=null?`<small>${counts[key]}</small>`:''}<span aria-hidden="true">›</span></button>`).join('')}</div>`;
+}
+function projectActionMenu(){
+ const dlg=foxDialog('Project actions',`<div class="project-quick-actions">
+ <button class="secondary" onclick="this.closest('dialog').close();projectForm(activeProject)">${t('Edit project')}</button>
+ <button class="secondary client-delete-button" onclick="this.closest('dialog').close();projectDelete()">${t('Delete')}</button></div>`,'Close',()=>true);
+ $('foxConfirm').hidden=true;
+}
+function projectHeader(p,c){
+ const phone=String(c.phone||'').trim(),number=phone.replace(/[^0-9+]/g,'');
+ const state=({'Completed':'done','Cancelled':'cancelled','On Hold':'paused','In Progress':'working'})[p.status]||'planned';
+ return `<header class="project-head">
+ <div class="project-tools noprint"><button class="project-back" onclick="projectBack()">← ${t('Projects')}</button>
+ <button class="project-add" onclick="projectQuickAction()">+ ${t('Add')}</button>
+ <button class="secondary project-options" aria-label="${t('Project actions')}" aria-haspopup="dialog" onclick="projectActionMenu()">⋮</button></div>
+ <div class="project-title"><h1>${esc(p.name)}</h1><span class="project-state ${state}">${esc(t(p.status||''))}</span></div>
+ <div class="project-contact"><button onclick="openClientAt(db.clients.findIndex(client=>client.id===activeClient))">${esc(c.name)}</button>
+ ${number?`<a href="tel:${number}">${esc(phone)}</a>`:''}
+ ${p.address?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer">${esc(p.address)}</a>`:''}</div>
+ </header>`;
+}
+function projectTimeline(p){
+ return `<section class="panel project-timeline"><h3>${t('Project details')}</h3>
+ <div class="project-dates">${[['Start date',p.start],['Planned completion',p.end],['Actual completion',p.completedDate]].map(([k,v])=>`<span><small>${t(k)}</small>${esc(v||'—')}</span>`).join('')}</div>
+ ${p.notes?`<p>${esc(p.notes)}</p>`:''}</section>`;
+}
+function projectCard(){const restore=projectQuickContext?.pid===activeProject?projectQuickContext:null;if(restore){projectQuickContext=null;projectTab=restore.tab}let n;try{n=loadProjectFinancials(activeProject)}catch{n=null}const p=projects().find(x=>x.id===activeProject);if(!p||!projectOwner(p)){projectBack();return}const c=projectOwner(p),d=projectDocs(p);
+ const groups=projectGroups(ownerProfile.teamEnabled);
+ const group=Object.keys(groups).find(k=>k===projectTab||groups[k].includes(projectTab))||'Overview';
+ if(group==='Overview')projectTab='Overview';
+ const assign=(kind,x)=>(kind==='contract'&&x.status==='Signed'||x.changeOrderId)?'':assignmentSource(x)&&(kind!=='invoice'||assignmentSource(x).projectId)?`<small>${t('Linked through estimate')}</small>`:`<button class="secondary" data-id="${esc(x.id)}" onclick="projectAssign('${kind}',this.dataset.id)">${t('Assign')}</button>`;const row=(x,kind,amount,actions)=>`<tr><td>${esc(x.number||x.description||x.project||'—')}</td><td>${kind==='estimate'?estimateStatusHTML(x.status):`<span>${esc(t(kind==='invoice'?invStatus(x):x.status||''))}</span>${kind==='expense'?'':statusReminderHTML(kind,kind==='invoice'?invStatus(x):x.status)}`}</td><td>${usd(amount)}</td><td>${actions} ${assign(kind,x)}</td></tr>`;const table=(rows)=>`<div class="scroll"><table><tr><th>${t('Description')}</th><th>${t('Status')}</th><th>${t('Amount')}</th><th></th></tr>${rows.join('')||`<tr><td colspan="4">${t('No records')}</td></tr>`}</table></div>`;let body='';if(projectTab==='Overview'){body=projectProgressHTML(p)+projectTimeline(p)}else if(projectTab===group){body=''}else if(projectTab==='Tasks'){body=projectTasks(p)}else if(projectTab==='Estimates'){
  body=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3>
   <div class="row"><button class="secondary" onclick="projectAttachExisting('estimate')">${esc(projectLinkText('estimate'))}</button><button onclick="projectCreateEstimate()">${t('+ New estimate')}</button></div></div>
   ${estimateRecordTable(d.es,estimate=>assign('estimate',estimate))}</div>`;
@@ -1731,7 +1798,12 @@ function projectCard(){const restore=projectQuickContext?.pid===activeProject?pr
  body=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3>
   <div class="row"><button class="secondary" onclick="projectAttachExisting('invoice')">${esc(projectLinkText('invoice'))}</button><button onclick="projectCreateInvoice()">+ ${t('New invoice')}</button></div></div>
   ${invoiceRecordTable(d.ins,false,invoice=>assign('invoice',invoice))}</div>`;
-}else if(projectTab==='Contracts'){body=`<div class="panel">${table(d.cs.map(x=>row(x,'contract',+x.amount,`<button data-id="${esc(x.id)}" onclick="contractAction(this.dataset.id,'view')">${t('View')}</button>`)))}</div>`}else if(projectTab==='Expenses'){body=`<div class="panel"><button onclick="expenseDialog()">+ ${t('Add expense')}</button>${expenseTable(d.xs)}</div>`}else if(projectTab==='Change Orders'){body=changeOrderList(p)}else if(projectTab==='Schedule'){body=projectCalendar(p)}else if(projectTab==='Photos'||projectTab==='Documents'){body=projectFiles(p,projectTab==='Photos'?'photo':'document')}else if(projectTab==='Notes'){body=projectNotes(p)}else if(projectTab==='Activity Log'){body='<div id="projectActivityBody">'+projectActivity(p)+'</div>'}else if(projectTab==='Team'){body='<div class="panel" id="projectTeamPanel"></div>'}else{body=`<div class="panel"><p>${t('Unassigned documents remain in the client card.')}</p>${[['Estimates','estimate',db.estimates],['Invoices','invoice',db.invoices],['Contracts','contract',contracts()],['Expenses','expense',c.expenses||[]]].map(([label,kind,arr])=>`<h3>${t(label)}</h3>${table(arr.filter(x=>(kind==='expense'||belongs(x,c.id))&&!projectOf(x)).map(x=>row(x,kind,kind==='estimate'?sum(x):kind==='invoice'?dollars(invoiceAmount(x)):+x.amount,'')))}`).join('')}</div>`}$('app').innerHTML=`<div class="top"><button class="secondary" onclick="projectBack()">← ${t('Back to projects')}</button><div class="project-detail-actions"><button onclick="projectQuickAction()">+ ${t('Add')}</button>${btn('Edit project','projectForm(activeProject)')} <button type="button" class="secondary client-delete-button" onclick="projectDelete()">${t('Delete')}</button></div></div><h1 class="project-heading">${esc(p.name)}</h1><div class="project-header-meta"><span>${esc(p.number||('PR-'+p.id))}</span><button class="secondary project-client-shortcut" onclick="openClientAt(db.clients.findIndex(client=>client.id===activeClient))">${esc(c.name)}</button><span>${esc(t(p.status||''))}</span>${p.address?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener noreferrer">${esc(p.address)}</a>`:''}</div><div class="project-header-meta project-dates">${[['Start date',p.start],['Planned completion',p.end],['Actual completion',p.completedDate]].map(([k,v])=>`<span><small>${t(k)}</small> ${esc(v||'—')}</span>`).join('')}</div>${statusReminderHTML('project',p.status)}${projectTab==='Overview'?projectFinancialPanel(n):projectFinancialPanel(n&&{...n,compact:true})}${statusAttentionSummary({estimates:d.es,invoices:d.ins,contracts:d.cs,changes:changeOrders(p),projects:[p]},false)}<div class="clienttabs project-workspace-tabs">${tabs.map(k=>`<button class="${k===projectTab?'':'secondary'}" onclick="if(projectTab!=='${k}'){fileCategory='';fileFrom='';fileTo='';filePage=0}projectTab='${k}';projectCard()">${t(k)}</button>`).join('')}</div>${body}`;if(projectTab==='Team')renderProjectTeam(p.id);if(['Photos','Documents'].includes(projectTab))loadProjectThumbnails(p.id);if(restore)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll))}
+}else if(projectTab==='Contracts'){body=`<div class="panel">${table(d.cs.map(x=>row(x,'contract',+x.amount,`<button data-id="${esc(x.id)}" onclick="contractAction(this.dataset.id,'view')">${t('View')}</button>`)))}</div>`}else if(projectTab==='Expenses'){body=`<div class="panel"><button onclick="expenseDialog()">+ ${t('Add expense')}</button>${expenseTable(d.xs)}</div>`}else if(projectTab==='Change Orders'){body=changeOrderList(p)}else if(projectTab==='Schedule'){body=projectCalendar(p)}else if(projectTab==='Photos'||projectTab==='Documents'){body=projectFiles(p,projectTab==='Photos'?'photo':'document')}else if(projectTab==='Notes'){body=projectNotes(p)}else if(projectTab==='Activity Log'){body='<div id="projectActivityBody">'+projectActivity(p)+'</div>'}else if(projectTab==='Team'){body='<div class="panel" id="projectTeamPanel"></div>'}else{body=`<div class="panel"><p>${t('Unassigned documents remain in the client card.')}</p>${[['Estimates','estimate',db.estimates],['Invoices','invoice',db.invoices],['Contracts','contract',contracts()],['Expenses','expense',c.expenses||[]]].map(([label,kind,arr])=>`<h3>${t(label)}</h3>${table(arr.filter(x=>(kind==='expense'||belongs(x,c.id))&&!projectOf(x)).map(x=>row(x,kind,kind==='estimate'?sum(x):kind==='invoice'?dollars(invoiceAmount(x)):+x.amount,'')))}`).join('')}</div>`}
+ $('app').innerHTML=`${projectHeader(p,c)}${statusReminderHTML('project',p.status)}
+ ${projectFinancialPanel(n)}
+ ${statusAttentionSummary({estimates:d.es,invoices:d.ins,contracts:d.cs,changes:changeOrders(p),projects:[p]},false)}
+ ${projectNavigation(groups,group,p,d)}${body}`;
+ if(projectTab==='Team')renderProjectTeam(p.id);if(['Photos','Documents'].includes(projectTab))loadProjectThumbnails(p.id);if(restore)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll))}
 
 
 Object.assign(dict,{'Team':'Команда','Website':'Сайт','Preview':'Предпросмотр','Company Settings':'Настройки компании','Owner':'Владелец','Company name':'Название компании','Registration':'Регистрационный номер','Brand color':'Фирменный цвет','Document language':'Язык документов','Company logo':'Логотип','Remove logo':'Удалить логотип','Sign out':'Выйти','Preferred language':'Предпочитаемый язык','Document language is a preference; existing document templates are English.':'Выбранный язык применяется к стандартным заголовкам смет и счетов. Договоры и введённый текст не переводятся автоматически.','Use PNG, JPEG or WebP under 2 MB':'PNG, JPEG или WebP до 2 МБ','Invalid image':'Некорректное изображение'});
@@ -1778,6 +1850,10 @@ Object.assign(spanish,{'Photos':'Fotos','Documents':'Documentos','Before':'Antes
 Object.assign(dict,{'Add':'Добавить','Create estimate':'Создать смету','Create invoice':'Создать счёт','Add payment':'Добавить оплату','Choose invoice':'Выберите счёт','No unpaid invoices in this project':'В проекте нет неоплаченных счетов','Continue':'Продолжить'});
 Object.assign(spanish,{'Add':'Añadir','Create estimate':'Crear presupuesto','Create invoice':'Crear factura','Add payment':'Añadir pago','Choose invoice':'Elegir factura','No unpaid invoices in this project':'No hay facturas pendientes en este proyecto','Continue':'Continuar'});
 
+Object.assign(dict,{'Finances':'Финансы','Work':'Работы','Files':'Файлы','More':'Ещё','Notes':'Заметки','All metrics':'Все показатели','Project actions':'Действия с проектом','Create':'Создать','Project sections':'Разделы проекта','Project total':'Стоимость','Payments − expenses':'Получено − расходы','Project details':'Детали проекта'});
+Object.assign(spanish,{'Finances':'Finanzas','Work':'Trabajo','Files':'Archivos','More':'Más','Notes':'Notas','All metrics':'Todos los indicadores','Project actions':'Acciones del proyecto','Create':'Crear','Project sections':'Secciones del proyecto','Project total':'Importe','Payments − expenses':'Cobros − gastos','Project details':'Detalles del proyecto'});
+
+window.addEventListener('workspace-create',mobileCreate);
 initCalendar();
 initChangeOrders();
 render();

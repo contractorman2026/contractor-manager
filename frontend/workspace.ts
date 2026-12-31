@@ -28,8 +28,8 @@ type Theme = 'light' | 'dark';
   }
   const destinations=[
    {page:'Dashboard',icon:'M4 4h7v7H4z M15 4h5v7h-5z M4 15h7v5H4z M15 15h5v5h-5z'},
-   {page:'Projects',icon:'M3 9l9-5 9 5v11H3z M9 20v-6h6v6'},
    {page:'Clients',icon:'M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2 M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 5a3 3 0 0 1 0 6 M18 15a3 3 0 0 1 2 3v2'},
+   {page:'Create',icon:'M5 12h14 M12 5v14'},
    {page:'Calendar',icon:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18 M8 15h2 M14 15h2'}
   ].map(({page,icon})=>{
    const button=document.createElement('button');
@@ -58,6 +58,11 @@ type Theme = 'light' | 'dark';
    const findDestination=(page:string)=>nav.querySelector<HTMLButtonElement>(`[data-workspace-page="${page}"]`);
    function syncDestinations(){
     for(const {page,button} of destinations){
+     if(page==='Create'){
+      button.querySelector('span')!.textContent=document.documentElement.lang==='ru'?'Создать':document.documentElement.lang==='es'?'Crear':'Create';
+      button.setAttribute('aria-haspopup','dialog');
+      continue;
+     }
      const original=findDestination(page);
      button.querySelector('span')!.textContent=original?.textContent||page;
      if(original?.classList.contains('active'))button.setAttribute('aria-current','page');
@@ -66,6 +71,7 @@ type Theme = 'light' | 'dark';
    }
    for(const {page,button} of destinations){
     button.addEventListener('click',()=>{
+     if(page==='Create'){window.dispatchEvent(new Event('workspace-create'));return;}
      const original=findDestination(page);
      if(!original)return;
      original.click();
