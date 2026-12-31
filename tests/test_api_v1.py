@@ -423,6 +423,33 @@ class ContactApiTests(unittest.TestCase):
         self.owner.delete(url+"?revision=3",headers=self.legacy).raise_for_status()
         self.assertEqual(len(self.owner.get("/api/v1/expenses",headers=self.legacy).json()["items"]),1)
 
+    def test_dashboard_expenses_from_saved_workspace(self):
+        # Exercise expense persistence and the actual browser chart code together.
+        import json
+        import shutil
+        import subprocess
+        from uuid import uuid4
+        self.data.update(projects=[dict(id="p",clientId="same")],
+                         invoices=[dict(id="i",schema=2,status="Sent",amount="5550.00",
+                           payments=[dict(date="2026-12-29",method="Cash",amount="5550.00")])])
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        for rev,project,amount,category in [(2,"p",25000,"materials"),(3,None,20000,"labor")]:
+            self.owner.put("/api/v1/expenses/"+str(uuid4()),headers=self.legacy,
+                           json=dict(revision=rev,clientId="same",projectId=project,amountCents=amount,
+                                     category=category,date="2026-12-30")).raise_for_status()
+        # Restart, so a stale UI snapshot cannot make this test pass.
+        with TestClient(create_app(Store(self.path)),base_url="http://127.0.0.1:8765",
+                        headers={"X-FoxFix":"local"}) as restarted:
+            restarted.post("/api/auth/login",json=dict(email="owner@example.test",password="synthetic-password")).raise_for_status()
+            state=restarted.get("/api/state?includeAppointmentVersions=true",headers=self.legacy).json()
+            self.assertEqual([e["amount"] for e in state["data"]["clients"][0]["expenses"]],["250.00","200.00"])
+            self.assertEqual(restarted.get("/api/v1/reports/actual-costs",headers=self.legacy).json()["totalCents"],45000)
+        node=shutil.which("node")
+        if node:
+            result=subprocess.run([node,str(pathlib.Path(__file__).with_name("test_dashboard_expenses_js.cjs")),"--api-state"],
+                                  input=json.dumps(state),text=True,capture_output=True,timeout=20)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
     def test_document_reads_keep_saved_versions_company_scoped(self):
         self.data.update(estimates=[dict(id="e",number="EST-1")],contracts=[dict(id="signed",status="Signed",terms="Original")],
                          invoices=[dict(id="bill",number="INV-1")],prices=[dict(id="pr",name="Visit")])

@@ -17,7 +17,7 @@ function open(){
     $:id=>elements[id],document:{documentElement:{}},lang:'en',
     t:v=>v,refreshCompanySwitcher(){},updateBrand(){},
     db:{clients:[],estimates:[],invoices:[]},usd:v=>String(v),sum:()=>0,
-    statusAttentionSummary:()=>'',dashboardCashChart:()=>'<div>Cash summary</div>',esc:v=>v,
+    refreshDashboardData(){},statusAttentionSummary:()=>'',dashboardCashChart:()=>'<div>Cash summary</div>',esc:v=>v,
     clientSearch:'',clientCountText:()=>'',clientRows:()=>'',
     initCalendar(){},initChangeOrders(){},activeClient:null,activeProject:null
   });
