@@ -44,10 +44,24 @@ assert.match(header,/tel:7175550110/);
 assert.match(header,/1%20A%20%26%20B/);
 assert.doesNotMatch(header,/private-id|<House/);
 const html=ctx.projectFinancialPanel({...financials,actualCostCents:45000,receivedCents:555000,cashResultCents:510000,overpaymentCents:500});
-const [visible,hidden]=html.split('<details>');
+const [visible,hidden]=html.split('<div id="project-extra-metrics"');
 assert.equal((visible.match(/<dt>/g)||[]).length,4);
 assert.match(visible,/\$5100/);
 assert.match(visible,/Overpayment/);
 assert.match(hidden,/Projected margin/);
 assert.match(hidden,/Remaining contract amount/);
 console.log('Grouped project navigation, contact links and collapsed metrics PASS');
+
+assert.equal((hidden.match(/<dt>/g)||[]).length,8);
+assert.match(hidden,/aria-hidden="true"/);
+assert.match(hidden,/aria-controls="project-extra-metrics" aria-expanded="false"/);
+assert.ok(hidden.indexOf('</dl>')<hidden.indexOf('Only recorded expenses are included.'));
+vm.runInContext(extract('toggleProjectMetrics'),ctx);
+const attrs={'aria-expanded':'false','aria-controls':'project-extra-metrics'};
+const toggle={getAttribute:k=>attrs[k],setAttribute:(k,v)=>attrs[k]=v};
+ctx.document.getElementById=id=>{assert.equal(id,'project-extra-metrics');return toggle};
+for(const expanded of [true,false,true,false]){
+ ctx.toggleProjectMetrics(toggle);
+ assert.equal(attrs['aria-expanded'],String(expanded));
+ assert.equal(attrs['aria-hidden'],String(!expanded));
+}

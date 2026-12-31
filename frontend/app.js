@@ -1723,13 +1723,21 @@ function projectFinancialPanel(n){
  const alerts=[['Overpayment',n.overpaymentCents],['Overbilled',n.overbilledCents]].filter(([,v])=>v>0);
  const item=(k,value)=>`<div><dt>${t(k)}</dt><dd>${esc(value)}</dd></div>`;
  return `<section class="panel project-money">
- <dl class="project-totals">${short.map(([k,v])=>item(k,money(v))).join('')}</dl>
  ${alerts.map(([k,v])=>`<strong role="status">${t(k)}: ${esc(money(v))}</strong>`).join('')}
  ${n.contractConflict?`<strong role="status">${t('Multiple signed contracts for one estimate — review required.')}</strong>`:''}
- ${n.compact?'':`<details><summary>${t('All metrics')}</summary><dl class="project-breakdown">
+ <dl class="project-totals">${short.map(([k,v])=>item(k,money(v))).join('')}</dl>
+ ${n.compact?'':`<div id="project-extra-metrics" aria-hidden="true"><dl class="project-breakdown">
  ${other.map(([k,v])=>item(k,money(v))).join('')}
  ${item('Projected margin',n.marginPercent==null?'—':n.marginPercent.toLocaleString(lang,{maximumFractionDigits:2})+'%')}
- </dl><p class="muted">${t('Only recorded expenses are included.')}</p></details>`}</section>`;
+ </dl></div>
+ <button type="button" class="metrics-toggle" aria-controls="project-extra-metrics" aria-expanded="false" aria-label="${esc(t('All metrics'))}" aria-describedby="project-cost-note" onclick="toggleProjectMetrics(this)">
+ <span>${t('All metrics')}</span><small id="project-cost-note">${t('Only recorded expenses are included.')}</small>
+ </button>`}</section>`;
+}
+function toggleProjectMetrics(button){
+ const expand=button.getAttribute('aria-expanded')!=='true';
+ button.setAttribute('aria-expanded',String(expand));
+ document.getElementById(button.getAttribute('aria-controls')).setAttribute('aria-hidden',String(!expand));
 }
 function mobileCreate(){
  if(page==='ProjectCard'){projectQuickAction();return}
