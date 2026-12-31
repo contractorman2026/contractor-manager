@@ -3,3 +3,5 @@ uvicorn==0.48.0
 
 argon2-cffi==25.1.0
 pydantic==2.14.4
+
+Pillow==13.0.0

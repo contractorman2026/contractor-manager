@@ -164,6 +164,11 @@ def estimate_invoice_router(store, auth):
                     links = dict(changeOrderId=order["id"],estimateId="",projectId=project["id"],
                                  client=order.get("client") or client.get("name",""),
                                  address=order.get("address",project.get("address","")),project=project.get("name",""))
+                if body.status!="Draft":
+                    from .project_finances import project_invoice_capacity
+                    capacity=project_invoice_capacity(data,links)
+                    if capacity is not None and body.amountCents>capacity:
+                        raise HTTPException(422,"Amount exceeds available project balance")
                 if any(str(row.get("id"))==iid for row in data["invoices"]):
                     raise HTTPException(409,"Invoice ID already exists")
                 if any(date.fromisoformat(day).isoformat()!=day for day in (body.issue,body.due)) or body.due<body.issue:

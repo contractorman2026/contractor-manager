@@ -319,6 +319,100 @@ class ContactApiTests(unittest.TestCase):
         self.assertEqual(self.owner.get(project,headers={"X-Company-Id":cid}).status_code,404)
         self.assertEqual(self.owner.get(project+"/tasks",headers=self.legacy).status_code,409)
 
+    def test_project_invoice_overall_capacity(self):
+        from uuid import uuid4
+        self.data.update(projects=[dict(id="p",clientId="same")],
+            estimates=[dict(id="e",clientId="same",projectId="p",status="Accepted",items=[dict(qty=1,rate=100)])])
+        self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
+        def body(revision,amount,status="Sent"):
+            return dict(revision=revision,client="First",clientId="same",project="Project",projectId="p",
+                        issue="2026-12-30",due="2026-12-31",amountCents=amount,status=status)
+        first="/api/v1/invoices/"+str(uuid4())
+        self.owner.put(first,headers=self.legacy,json=body(2,6000)).raise_for_status()
+        second="/api/v1/invoices/"+str(uuid4())
+        self.assertEqual(self.owner.put(second,headers=self.legacy,json=body(3,4001)).status_code,422)
+        self.owner.put(second,headers=self.legacy,json=body(3,4001,"Draft")).raise_for_status()
+        self.assertEqual(self.owner.patch(second+"/terms",headers=self.legacy,json=dict(revision=4,
+            amountCents=4001,description="",instructions="",issue="2026-12-30",due="2026-12-31",status="Sent")).status_code,422)
+        self.owner.patch(second+"/terms",headers=self.legacy,json=dict(revision=4,
+            amountCents=4000,description="",instructions="",issue="2026-12-30",due="2026-12-31",status="Sent")).raise_for_status()
+        totals=self.owner.get("/api/v1/projects/p/financial-summary",headers=self.legacy).json()
+        self.assertEqual(totals["unbilledCents"],0)
+
+    def test_private_project_files(self):
+        from uuid import uuid4
+        from io import BytesIO
+        from PIL import Image
+        url="/api/v1/projects/"+str(uuid4())
+        self.owner.put(url,headers=self.legacy,json=dict(revision=1,clientId="same",name="Project")).raise_for_status()
+        fid=str(uuid4())
+        file=url+"/files/"+fid
+        params=dict(revision=2,kind="photo",name="before.png",category="Before")
+        self.assertEqual(self.owner.put(file,headers=self.legacy,params=params,content=b"bad").status_code,422)
+        out=BytesIO()
+        Image.new("RGB",(800,600),"red").save(out,format="PNG")
+        original=out.getvalue()
+        response=self.owner.put(file,headers=self.legacy,params=params,content=original)
+        response.raise_for_status()
+        self.assertEqual(self.owner.put(file,headers=self.legacy,params=params,content=original).status_code,200)
+        self.assertEqual(self.owner.get(file,headers=self.legacy).content,original)
+        thumb=self.owner.get(file+"?thumbnail=true",headers=self.legacy)
+        self.assertEqual(thumb.status_code,200)
+        self.assertEqual(Image.open(BytesIO(thumb.content)).size,(480,360))
+        with TestClient(create_app(Store(self.path)),base_url="http://127.0.0.1:8765",headers={"X-FoxFix":"local"}) as restarted:
+            restarted.post("/api/auth/login",json={"email":"owner@example.test","password":"synthetic-password"}).raise_for_status()
+            self.assertEqual(restarted.get(file,headers=self.legacy).content,original)
+
+        self.assertEqual(self.owner.delete(url+"?revision=2",headers=self.legacy).status_code,409)
+        self.owner.patch(file,headers=self.legacy,json=dict(revision=2,name="after.png",category="After",description="Wall")).raise_for_status()
+        self.assertEqual(self.owner.get(url+"/files",headers=self.legacy).json()["items"][0]["category"],"After")
+        company=self.owner.post("/api/team/companies",headers=self.legacy,json={"name":"Other"}).json()["id"]
+        self.owner.post("/api/team/switch",headers=self.legacy,json={"id":company}).raise_for_status()
+        self.assertEqual(self.owner.get(file,headers={"X-Company-Id":company}).status_code,404)
+        self.owner.post("/api/team/switch",headers={"X-Company-Id":company},json={"id":"legacy"}).raise_for_status()
+        self.owner.delete(file+"?revision=2",headers=self.legacy).raise_for_status()
+        self.assertEqual(self.owner.get(file,headers=self.legacy).status_code,404)
+        items=self.owner.get(url+"/activity",headers=self.legacy).json()["items"]
+        self.assertEqual([i.get("action") for i in items[:3]],["removed","changed","added"])
+
+    def test_project_notes_and_activity_scope(self):
+        from uuid import uuid4
+        url="/api/v1/projects/"+str(uuid4())
+        self.owner.put(url,headers=self.legacy,json=dict(revision=1,clientId="same",name="Project")).raise_for_status()
+        note=url+"/notes/"+str(uuid4())
+        body=dict(revision=2,title="Internal",text="Private note",pinned=True)
+        saved=self.owner.put(note,headers=self.legacy,json=body).json()
+        self.assertTrue(saved["item"]["created"])
+        self.assertEqual(self.owner.put(note,headers=self.legacy,json=body).status_code,409)
+        self.owner.put(note,headers=self.legacy,json=body|dict(revision=3,text="Edited")).raise_for_status()
+        self.owner.delete(note+"?revision=4",headers=self.legacy).raise_for_status()
+        items=self.owner.get(url+"/activity",headers=self.legacy).json()["items"]
+        self.assertEqual([r.get("action") for r in items[:3]],["removed","changed","added"])
+        self.assertEqual(items[-1]["kind"],"Project created")
+        self.assertEqual(self.owner.delete(url+"/activity",headers=self.legacy).status_code,405)
+        cid=self.owner.post("/api/team/companies",headers=self.legacy,json={"name":"Other"}).json()["id"]
+        self.owner.post("/api/team/switch",headers=self.legacy,json={"id":cid}).raise_for_status()
+        self.assertEqual(self.owner.get(url+"/activity",headers={"X-Company-Id":cid}).status_code,404)
+
+    def test_extended_project_tasks(self):
+        from uuid import uuid4
+        project="/api/v1/projects/"+str(uuid4())
+        first=project+"/tasks/"+str(uuid4())
+        second=project+"/tasks/"+str(uuid4())
+        self.owner.put(project,headers=self.legacy,json=dict(revision=1,clientId="same",name="Project")).raise_for_status()
+        details=dict(name="Paint",description="Walls",priority="High",status="In Progress",start="2026-12-30",end="2027-01-03")
+        self.assertEqual(self.owner.put(first,headers=self.legacy,json=dict(details,revision=2)|{"end":"2026-12-01"}).status_code,422)
+        self.owner.put(first,headers=self.legacy,json=dict(details,revision=2)).raise_for_status()
+        self.owner.put(second,headers=self.legacy,json=dict(name="Second",revision=3)).raise_for_status()
+        self.owner.post(second+"/move",headers=self.legacy,json=dict(revision=4,direction="up")).raise_for_status()
+        updated=self.owner.put(first,headers=self.legacy,json=dict(name="Paint",done=True,revision=5)).json()["item"]
+        self.assertEqual(updated["priority"],"High")
+        self.assertEqual(updated["description"],"Walls")
+        self.assertEqual(updated["status"],"Completed")
+        self.assertTrue(updated["completedDate"])
+        rows=self.owner.get(project+"/tasks",headers=self.legacy).json()["items"]
+        self.assertEqual([r["name"] for r in rows],["Second","Paint"])
+
     def test_v1_auth_company_and_module_routes_share_session(self):
         url = "/api/v1"
         self.assertEqual(self.owner.get(url+"/auth/status").json()["profile"]["companyId"],"legacy")
@@ -740,9 +834,13 @@ class ContactApiTests(unittest.TestCase):
         self.owner.put("/api/state",headers=self.legacy,json=dict(revision=1,data=self.data)).raise_for_status()
         url = "/api/v1/projects/p/financial-summary"
         result = self.owner.get(url,headers=self.legacy)
-        self.assertEqual(result.json(),dict(revision=2,budgetCents=8305,receivedCents=1231,billedCents=3122,
+        self.assertEqual(result.json(),dict(revision=2,initialBudgetCents=8050,approvedChangesCents=255,
+            projectedProfitCents=8182,marginPercent=98.52,overpaymentCents=0,overbilledCents=0,
+            budgetCents=8305,receivedCents=1231,billedCents=3122,
             outstandingContractCents=7074,unpaidInvoiceCents=1891,unbilledCents=5183,
             actualCostCents=123,cashResultCents=1108,contractConflict=False))
+        snapshot = self.owner.get("/api/state?includeProjectFinancials=true",headers=self.legacy).json()
+        self.assertEqual(snapshot["projectFinancials"]["p"],{k:v for k,v in result.json().items() if k!="revision"})
         self.data["contracts"] = [dict(id="signed",clientId="same",estimateId="est",status="Signed",amount="72.01")]
         self.owner.put("/api/state",headers=self.legacy,json=dict(revision=2,data=self.data)).raise_for_status()
         self.assertEqual(self.owner.get(url,headers=self.legacy).json()["budgetCents"],7456)

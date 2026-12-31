@@ -73,14 +73,40 @@ function calendarDate(date) {
   const pad = n => String(n).padStart(2,'0');
   return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'T'+pad(date.getHours())+':'+pad(date.getMinutes());
 }
+function derivedProjectEvents(p){
+  const rows=[];
+  const add=(day,title,kind,id,lastDay=day)=>{
+    if(!day||!lastDay)return;
+    const start=new Date(day+'T00:00'),end=new Date(lastDay+'T00:00');
+    if(!Number.isFinite(+start)||!Number.isFinite(+end)||end<start)return;
+    end.setDate(end.getDate()+1);
+    rows.push({id,title,start:+start/1000,end:+end/1000,derived:kind,taskId:id});
+  };
+  add(p.start,t('Start date'),'project','start');
+  add(p.end,t('Planned completion'),'project','end');
+  for(const task of p.tasks||[]){
+    if((task.status||'')==='Cancelled')continue;
+    add(task.start||task.end,task.name,'task',task.id,task.end||task.start);
+  }
+  return rows;
+}
+function openDerivedCalendarEvent(pid,kind,tid){
+  openProject(pid);
+  if(activeProject!==pid)return;
+  if(kind==='task'){projectTab='Tasks';projectCard();projectTaskDialog(tid)}
+  else projectForm(pid);
+}
+function calendarEventClick(e){
+  return e.derived?'openDerivedCalendarEvent(this.dataset.project,this.dataset.derived,this.dataset.event)':'appointmentForm(this.dataset.project,this.dataset.event)';
+}
 function calendarRow(project,event) {
-  const edit=`<button class="secondary" data-project="${esc(project?.id)}" data-event="${esc(event.id)}"
-    onclick="appointmentForm(this.dataset.project,this.dataset.event)">${t('Edit')}</button>`;
+  const edit=`<button class="secondary" data-project="${esc(project?.id)}" data-event="${esc(event.id)}" data-derived="${esc(event.derived)}"
+    onclick="${calendarEventClick(event)}">${t('Edit')}</button>`;
   const start=new Date(event.start*1000);
   const end=new Date(event.end*1000);
   const timeOptions={hour:'numeric',minute:'2-digit'};
   if(start.toDateString()!==end.toDateString())Object.assign(timeOptions,{month:'short',day:'numeric'});
-  const time=new Intl.DateTimeFormat(lang,timeOptions).formatRange(start,end);
+  const time=event.derived?t('All day'):new Intl.DateTimeFormat(lang,timeOptions).formatRange(start,end);
   return `<div class="panel cal-agenda-event">
     <div class="cal-agenda-event-details">
       <strong>${esc(event.title)}</strong>
@@ -104,7 +130,7 @@ function writeAppointment(event,projectId,expected,version,requestKey){
 }
 function projectCalendar(p) {
   return (calendarProjectActive(p)?`<button data-project="${esc(p.id)}" onclick="appointmentForm(this.dataset.project)">${t('New appointment')}</button>`: '')+
-    [...(p.calendarEvents||[])].sort((a,b)=>a.start-b.start).map(e=>calendarRow(p,e)).join('');
+    [...(p.calendarEvents||[]),...derivedProjectEvents(p)].sort((a,b)=>a.start-b.start).map(e=>calendarRow(p,e)).join('');
 }
 function appointmentForm(projectId,eventId,selectedDay) {
   const expected=revision;
@@ -183,7 +209,7 @@ const calendarCellLimit=3;
 
 function calendarRows() {
   const unassigned=completedAppointments?[]:(db.calendarEvents||[]).map(e=>({p:null,e}));
-  const assigned=onlyUnassigned?[]:projects().filter(p=>projectOwner(p)&&(completedAppointments?!calendarProjectActive(p):calendarProjectActive(p))).flatMap(p=>(p.calendarEvents||[]).map(e=>({p,e})));
+  const assigned=onlyUnassigned?[]:projects().filter(p=>projectOwner(p)&&(completedAppointments?!calendarProjectActive(p):calendarProjectActive(p))).flatMap(p=>[...(p.calendarEvents||[]),...derivedProjectEvents(p)].map(e=>({p,e})));
   return unassigned.concat(assigned).sort((a,b)=>a.e.start-b.e.start);
 }
 
@@ -222,11 +248,11 @@ function calendarGrid(rows,start,end,monthStart) {
       const hiddenCount=plans.length-calendarCellLimit;
       const chips=plans.slice(0,calendarCellLimit).map(({p,e})=>{
         const start=new Date(e.start*1000);
-        const time=start<day?'↳':start.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'});
+        const time=e.derived?t('All day'):start<day?'↳':start.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'});
         const detail=time+' · '+e.title+' · '+(p?.name||t('Without project'));
-        return `<button class="cal-chip" data-event="${esc(e.id)}" data-project="${esc(p?.id)}"
+        return `<button class="cal-chip" data-event="${esc(e.id)}" data-project="${esc(p?.id)}" data-derived="${esc(e.derived)}"
           title="${esc(detail)}" aria-label="${esc(detail)}"
-          onclick="appointmentForm(this.dataset.project,this.dataset.event)"><span class="cal-chip-time">${esc(time)}</span> <span class="cal-chip-title">${esc(e.title)}</span></button>`;
+          onclick="${calendarEventClick(e)}"><span class="cal-chip-time">${esc(time)}</span> <span class="cal-chip-title">${esc(e.title)}</span></button>`;
       }).join('');
       const more=hiddenCount>0?`<button type="button" class="cal-more" data-date="${date}"
         aria-haspopup="dialog" aria-label="${esc(t('All appointments')+' · '+day.toLocaleDateString(lang,{dateStyle:'full'}))}"

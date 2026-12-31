@@ -1,7 +1,9 @@
 """Project and task resources scoped to the owner's active workspace."""
 import re
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
+from contextlib import closing
+import json
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -12,8 +14,8 @@ from .api_v1 import contact_record
 from .billing import estimate_client
 from .project_finances import project_finances
 
-PROJECT_FIELDS = ("id", "clientId", "name", "address", "status", "start", "end", "notes")
-TASK_FIELDS = ("id", "name", "done")
+PROJECT_FIELDS = ("id", "clientId", "name", "address", "status", "start", "end", "notes", "number", "completedDate")
+TASK_FIELDS = ("id", "name", "done", "description", "status", "priority", "start", "end", "completedDate", "assigneeId")
 
 
 class ProjectDetails(Revision):
@@ -24,6 +26,7 @@ class ProjectDetails(Revision):
     start: str = ""
     end: str = ""
     notes: str = Field(default="", max_length=20000)
+    completedDate: str | None = None
 
 
 class ProjectAssignment(Revision):
@@ -33,6 +36,21 @@ class ProjectAssignment(Revision):
 class TaskDetails(Revision):
     name: Name
     done: bool = False
+    description: str = Field(default="", max_length=20000)
+    status: Literal["To Do","In Progress","Completed","On Hold","Cancelled"] | None = None
+    priority: Literal["Low","Medium","High"] = "Medium"
+    start: str = ""
+    end: str = ""
+
+
+class NoteDetails(Revision):
+    title: Name
+    text: str = Field(min_length=1,max_length=20000)
+    pinned: bool = False
+
+
+class TaskMove(Revision):
+    direction: Literal["up","down"]
 
 
 class ChangeOrderDetails(Revision):
@@ -225,7 +243,7 @@ def projects_router(store, auth, *, read_finances=None):
         state = workspace(request,body.revision)
         client = contact_record(state["data"],body.clientId)
         try:
-            if any(date.fromisoformat(day).isoformat()!=day for day in (body.start,body.end) if day):
+            if any(date.fromisoformat(day).isoformat()!=day for day in (body.start,body.end,body.completedDate) if day):
                 raise ValueError
             if body.start and body.end and body.start>body.end:
                 raise ValueError
@@ -234,9 +252,18 @@ def projects_router(store, auth, *, read_finances=None):
         rows = state["data"].setdefault("projects",[])
         fields = body.model_dump(exclude={"revision"})
         fields["clientId"] = client["id"]
+        if body.completedDate is None:
+            fields.pop("completedDate",None)
+        elif body.completedDate and body.status != "Completed":
+            raise HTTPException(422,"Completion date requires completed status")
         existing = [p for p in rows if str(p.get("id"))==pid]
         if existing and existing[0].get("clientId")!=client["id"]:
             raise HTTPException(409,"Project belongs to another client")
+        if not existing:
+            numbers = [int(m[1]) for row in rows if (m:=re.fullmatch(r"PR-([0-9]+)",str(row.get("number",""))))]
+            n = max(max(numbers,default=0)+1,int(state["data"].get("nextProjectNumber",1)))
+            fields["number"] = f"PR-{n:04d}"
+            state["data"]["nextProjectNumber"] = n+1
         item = upsert(rows,pid,fields,"Project")
         return {"revision":save(request,state),"item":summary(item,PROJECT_FIELDS)}
 
@@ -247,9 +274,13 @@ def projects_router(store, auth, *, read_finances=None):
         data = state["data"]
         documents = [d for key in ("estimates", "invoices", "contracts") for d in data.get(key, [])]
         expenses = [e for client in data["clients"] for e in client.get("expenses", [])]
-        if (row.get("changeOrders") or row.get("calendarEvents")
+        if (row.get("changeOrders") or row.get("calendarEvents") or row.get("internalNotes")
                 or any(str(d.get("projectId")) == pid for d in documents + expenses)):
             raise HTTPException(409, "Project has linked records")
+        with closing(store.connect()) as conn:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cm_project_files'").fetchone() and conn.execute(
+                "SELECT 1 FROM cm_project_files WHERE company_id=? AND project_id=? LIMIT 1",(request.state.identity["company_id"],pid)).fetchone():
+                raise HTTPException(409,"Project has linked files")
         data["projects"].remove(row)
         return {"revision": save(request, state)}
 
@@ -298,6 +329,38 @@ def projects_router(store, auth, *, read_finances=None):
         row["projectId"] = target["id"] if target else ""
         return {"revision": save(request, state)}
 
+    @router.put("/{pid}/notes/{nid}")
+    def put_note(pid:str,nid:str,body:NoteDetails,request:Request):
+        state = workspace(request,body.revision)
+        rows = project(state,pid).setdefault("internalNotes",[])
+        if not body.text.strip():
+            raise HTTPException(422,"Note text required")
+        now=datetime.now(timezone.utc).isoformat()
+        item=upsert(rows,nid,body.model_dump(exclude={"revision"}),"Note")
+        item.setdefault("created",now)
+        item["updated"]=now
+        return {"revision":save(request,state),"item":item}
+
+    @router.delete("/{pid}/notes/{nid}")
+    def delete_note(pid:str,nid:str,revision:int,request:Request):
+        state=workspace(request,revision)
+        rows=project(state,pid).get("internalNotes",[])
+        rows.remove(find_record(rows,nid,"Note"))
+        return {"revision":save(request,state)}
+
+    @router.get("/{pid}/activity")
+    def list_activity(pid:str,request:Request,limit:int=Query(default=100,ge=1,le=200),before:int|None=None):
+        state=workspace(request)
+        project(state,pid)
+        from .project_activity import init_activity
+        with closing(store.connect()) as conn,conn:
+            init_activity(conn)
+            rows=conn.execute("""SELECT sequence,created,kind,details FROM cm_project_activity
+                               WHERE company_id=? AND project_id=? AND (? IS NULL OR sequence<?)
+                               ORDER BY sequence DESC LIMIT ?""",
+                              (request.state.identity["company_id"],pid,before,before,limit)).fetchall()
+        return {"items":[dict(id=r[0],created=r[1],kind=r[2],**json.loads(r[3])) for r in rows]}
+
     @router.get("/{pid}/tasks")
     def list_tasks(pid:str, request:Request):
         state = workspace(request)
@@ -308,8 +371,31 @@ def projects_router(store, auth, *, read_finances=None):
     def put_task(pid:str, tid:str, body:TaskDetails, request:Request):
         state = workspace(request,body.revision)
         rows = project(state,pid).setdefault("tasks",[])
-        item = upsert(rows,tid,body.model_dump(exclude={"revision"}),"Task")
+        fields = body.model_dump(exclude_unset=True,exclude={"revision","status","done"})
+        old = next((row for row in rows if str(row.get("id"))==tid),{})
+        status = body.status
+        if status is None:
+            status = ("Completed" if body.done else "To Do") if "done" in body.model_fields_set else (old.get("status") or ("Completed" if old.get("done") else "To Do"))
+        start,end = fields.get("start",old.get("start","")),fields.get("end",old.get("end",""))
+        for day in (start,end):
+            if day:
+                check_day(day)
+        if start and end and end<start:
+            raise HTTPException(422,"Invalid task dates")
+        fields.update(status=status,done=status=="Completed",
+                      completedDate=(old.get("completedDate") or date.today().isoformat()) if status=="Completed" else "")
+        item = upsert(rows,tid,fields,"Task")
         return {"revision":save(request,state),"item":summary(item,TASK_FIELDS)}
+
+    @router.post("/{pid}/tasks/{tid}/move")
+    def move_task(pid:str,tid:str,body:TaskMove,request:Request):
+        state = workspace(request,body.revision)
+        rows = project(state,pid).get("tasks",[])
+        index = rows.index(find_record(rows,tid,"Task"))
+        target = index + (-1 if body.direction=="up" else 1)
+        if 0<=target<len(rows):
+            rows[index],rows[target] = rows[target],rows[index]
+        return {"revision":save(request,state)}
 
     @router.delete("/{pid}/tasks/{tid}")
     def delete_task(pid:str, tid:str, revision:int, request:Request):

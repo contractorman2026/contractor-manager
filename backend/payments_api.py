@@ -114,6 +114,15 @@ def payments_router(store, auth):
                     details["clientId"] = find_record(data["clients"],str(details["clientId"]),"Client")["id"]
                 if details["clientId"]!=invoice.get("clientId"):
                     details["projectId"] = ""
+        new_status=details.get("status",invoice.get("status"))
+        if new_status not in ("Draft","Cancelled","Void") and (invoice.get("status")=="Draft" or body.amountCents>summary["invoiceCents"]):
+            from .project_finances import project_invoice_capacity
+            try:
+                capacity=project_invoice_capacity(data,{**invoice,**details},exclude_id=invoice["id"])
+            except (KeyError,TypeError,ValueError):
+                raise HTTPException(422,"Invalid historical project balance") from None
+            if capacity is not None and body.amountCents>capacity:
+                raise HTTPException(422,"Amount exceeds available project balance")
         invoice.update(details)
         invoice.update(amount=str(Decimal(body.amountCents).scaleb(-2)),issue=body.issue,due=body.due,
                        description=body.description,instructions=body.instructions)

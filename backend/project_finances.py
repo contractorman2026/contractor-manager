@@ -29,7 +29,8 @@ def project_finances(data, project):
         if contract.get("status") == "Signed" and belongs(contract,contract=True):
             signed[contract.get("estimateId")].append(contract)
 
-    budget = sum(o["amountCents"] for o in project.get("changeOrders",[]) if o["status"]=="Approved")
+    approved_changes = sum(o["amountCents"] for o in project.get("changeOrders",[]) if o["status"]=="Approved")
+    budget = 0
     conflict = False
     for estimate in estimates.values():
         if not belongs(estimate):
@@ -43,18 +44,40 @@ def project_finances(data, project):
                 budget += estimate_cents(estimate)
     budget += sum(cents(c["amount"]) for contracts in signed.values() for c in contracts)
 
+    initial_budget = budget
+    budget += approved_changes
     received = billed = unpaid = 0
     for invoice in data["invoices"]:
         if belongs(invoice):
             totals = payment_summary(invoice)
             received += totals["receivedCents"]
-            if invoice.get("status")!="Draft":
+            if invoice.get("status") not in ("Draft", "Cancelled", "Void"):
                 billed += totals["invoiceCents"]
                 unpaid += max(0,totals["outstandingCents"])
 
     cost = sum(cents(x["amount"]) for client in clients if client.get("id")==cid
                for x in client.get("expenses",[]) if x.get("projectId")==pid)
-    return dict(budgetCents=budget,receivedCents=received,billedCents=billed,
+    return dict(initialBudgetCents=initial_budget, approvedChangesCents=approved_changes,
+                budgetCents=budget,receivedCents=received,billedCents=billed,
+                projectedProfitCents=budget-cost, marginPercent=round((budget-cost)*100/budget,2) if budget else None,
+                overpaymentCents=max(0,received-budget), overbilledCents=max(0,billed-budget),
                 outstandingContractCents=max(0,budget-received),unpaidInvoiceCents=unpaid,
                 unbilledCents=max(0,budget-billed),actualCostCents=cost,
                 cashResultCents=received-cost,contractConflict=conflict)
+
+
+def project_invoice_capacity(data, document, exclude_id=None):
+    """Overall issued-invoice capacity in addition to each source's limit.
+
+    A project with no accepted budget can still contain standalone bills; those
+    remain visible as unbudgeted/overbilled. Draft invoices do not consume this
+    issued balance (source-specific reservations still apply).
+    """
+    source=next((e for e in data.get("estimates",[]) if document.get("estimateId") and e.get("id")==document["estimateId"]),None)
+    pid=(source or {}).get("projectId") or document.get("projectId")
+    project=next((p for p in data.get("projects",[]) if p.get("id")==pid),None)
+    if project is None:
+        return None
+    scoped=dict(data,invoices=[i for i in data["invoices"] if exclude_id is None or i.get("id")!=exclude_id])
+    totals=project_finances(scoped,project)
+    return totals["unbilledCents"] if totals["budgetCents"]>0 else None

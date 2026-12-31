@@ -10,6 +10,7 @@ from .signed_files_api import signed_files_router
 from .settings_api import settings_router
 from .price_book_api import price_book_router
 from .projects_api import projects_router
+from .project_files_api import project_files_router
 from .appointments_api import appointments_router, locations, record_version
 from .expenses_api import expenses_router
 from .contract_drafts_api import contract_drafts_router
@@ -51,6 +52,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     app.include_router(client_router(store,auth))
     app.include_router(price_book_router(store,auth))
     app.include_router(projects_router(store,auth,read_finances=read_finances))
+    app.include_router(project_files_router(store))
     app.include_router(appointments_router(store,auth,calendar))
     app.include_router(expenses_router(store,auth))
     app.include_router(contract_drafts_router(store,auth))
@@ -124,7 +126,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
         try:return auth.security(await request.json(),'reset')
         except (ValueError,TypeError,AttributeError):return JSONResponse({'error':'Invalid credentials or too many attempts'},400)
     @app.get('/api/state')
-    def read(request:Request, includeAppointmentVersions:bool=False):
+    def read(request:Request, includeAppointmentVersions:bool=False, includeProjectFinancials:bool=False):
         company_id = request.state.identity["company_id"]
         state = auth.read_state(store,company_id)
         if includeAppointmentVersions:
@@ -133,6 +135,16 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
                 for project_id,container in locations(state["data"] or {})
                 for event in container.get("calendarEvents",[])
             }
+        if includeProjectFinancials:
+            from .project_finances import project_finances
+            data=state["data"] or {}
+            financials={}
+            for project in data.get("projects",[]):
+                try:
+                    financials[str(project["id"])]=project_finances(data,project)
+                except (KeyError,ValueError,TypeError,ArithmeticError):
+                    financials[str(project.get("id"))]=None
+            state["projectFinancials"]=financials
         return state
     @app.put('/api/state')
     async def save(request:Request):

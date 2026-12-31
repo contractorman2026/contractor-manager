@@ -48,7 +48,7 @@ Object.assign(ctx,{revision:1,page:'Calendar',renderCalendar:()=>{},$:()=>({focu
  deleteControlContent:()=>'',calendarFocus:new Date('2026-12-30T12:00:00')});
 const source=(file,name)=>{const start=file.indexOf('function '+name+'(');const end=file.indexOf('\nfunction ',start+1);return file.slice(start,end)};
 vm.runInContext("let onlyUnassigned=false, completedAppointments=false; const appointmentVersions=new WeakMap();\n"+
- ['calendarProjectActive','calendarDate','projectCalendar','appointmentForm','calendarRows','setCalendarFilter'].map(n=>source(calendar,n)).join('\n'),ctx);
+ ['calendarProjectActive','calendarDate','derivedProjectEvents','projectCalendar','appointmentForm','calendarRows','setCalendarFilter'].map(n=>source(calendar,n)).join('\n'),ctx);
 const ids=()=>Array.from(ctx.calendarRows(),r=>r.e.id);
 assert.deepEqual(ids(),['active','unassigned','other']);
 ctx.setCalendarFilter('completed');assert.deepEqual(ids(),['complete']);
@@ -59,4 +59,8 @@ ctx.dialog='';ctx.appointmentForm('q');assert.equal(ctx.dialog,'');
 ctx.appointmentForm('q','complete');assert.match(ctx.dialog,/value="q" selected/);
 assert.doesNotMatch(ctx.projectCalendar(q),/New appointment/);assert.match(ctx.projectCalendar(q),/complete/);
 assert.equal(q.calendarEvents.length,1);
+p.start='2026-12-30';p.end='2027-01-03';
+p.tasks=[{id:'task',name:'Paint',status:'To Do',end:'2027-01-01'},{id:'cancel',name:'Cancel',status:'Cancelled',end:'2027-01-02'}];
+assert.deepEqual(Array.from(ctx.derivedProjectEvents(p),e=>e.id),['start','end','task']);
+assert.ok(ids().includes('task'));assert.ok(!ids().includes('cancel'));
 console.log('Invoice source and completed calendar project checks passed');

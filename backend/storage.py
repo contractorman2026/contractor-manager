@@ -66,6 +66,13 @@ class Store:
             for (eid,) in connection.execute("SELECT expense_id FROM cm_expense_receipts WHERE company_id=?",(company_id,)).fetchall():
                 if eid not in retained:
                     connection.execute("DELETE FROM cm_expense_receipts WHERE company_id=? AND expense_id=?",(company_id,eid))
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cm_project_files'").fetchone():
+            remaining_projects={str(p.get("id")) for p in data.get("projects",[])}
+            if any(pid not in remaining_projects for pid, in connection.execute(
+                    "SELECT DISTINCT project_id FROM cm_project_files WHERE company_id=?",(company_id,))):
+                raise ValueError("Project has linked files")
+        from .project_activity import record_workspace_activity
+        record_workspace_activity(connection,company_id,previous,data)
         return data, result
 
     def write_rows(self,c,rev,data):

@@ -82,6 +82,19 @@ def account_router(auth, store, calendar):
                             path = f"receipts/{version}.{ext}"
                             if path not in receipts.values():out.writestr(f"{cid}/{path}",content)
                             receipts[eid] = path
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cm_project_activity'").fetchone():
+                        activity=[dict(projectId=pid,created=created,kind=kind,**json.loads(details))
+                                  for pid,created,kind,details in conn.execute("SELECT project_id,created,kind,details FROM cm_project_activity WHERE company_id=? ORDER BY sequence",(cid,))]
+                        out.writestr(f"{cid}/project-activity.json",json.dumps(activity,ensure_ascii=False))
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cm_project_files'").fetchone():
+                        file_index=[]
+                        for pid,fid,kind,category,filename,description,created,mime,version,content in conn.execute(
+                            "SELECT project_id,file_id,kind,category,name,description,created,mime,version,content FROM cm_project_files WHERE company_id=?",(cid,)):
+                            path=f"project-files/{version}"
+                            if path not in {f["path"] for f in file_index}:
+                                out.writestr(f"{cid}/{path}",content)
+                            file_index.append(dict(projectId=pid,id=fid,kind=kind,category=category,name=filename,description=description,created=created,mime=mime,path=path))
+                        out.writestr(f"{cid}/project-files.json",json.dumps(file_index,ensure_ascii=False))
                     out.writestr(f"{cid}/workspace.json",json.dumps(
                         dict(companyId=cid,name=name,revision=rev,data=data,signedFiles=copies,expenseReceipts=receipts,teamEnabled=bool(module and module[0]),team=team),ensure_ascii=False))
             return FileResponse(archive,filename=archive.name,media_type="application/zip",
@@ -106,7 +119,7 @@ def account_router(auth, store, calendar):
                 if conn.execute("SELECT 1 FROM cm_owner_memberships WHERE company_id=?", (cid,)).fetchone():
                     continue
                 for table in ("cm_staff","cm_modules","cm_audit","cm_client_create_requests","cm_estimate_invoice_requests",
-                              "cm_signed_files","cm_expense_receipts","cm_material_versions","cm_materials","cm_appointment_requests"):
+                              "cm_signed_files","cm_expense_receipts","cm_material_versions","cm_materials","cm_appointment_requests","cm_project_activity","cm_project_files"):
                     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                         conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
                 for table in ("cm_calendar_links","cm_calendar_matches","cm_calendar_deletions"):
