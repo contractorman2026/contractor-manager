@@ -109,6 +109,8 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     app.include_router(verification_router(auth, deliver_verification))
     app.include_router(signed_files_router(store))
     app.include_router(calendar_router(calendar))
+    if calendar.local_enabled:
+        app.include_router(calendar_router(calendar,google=True))
     app.include_router(settings_router(store,auth))
     app.include_router(client_router(store,auth))
     app.include_router(price_book_router(store,auth))
@@ -146,7 +148,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
             if identity['role']!='owner' and path not in ('/api/staff/view','/api/v1/staff/view'):return JSONResponse({'error':'Forbidden'},403)
             if path.startswith('/api/v1/') and request.headers.get('x-company-id')!=identity['company_id']:return JSONResponse({'error':'Workspace changed; reload'},409)
             if (path=='/api/state' or path.startswith(('/api/team/','/api/calendar/')) or path=='/api/modules') and request.headers.get('x-company-id','legacy')!=identity['company_id']:return JSONResponse({'error':'Workspace changed; reload'},409)
-        if path in ("/api/calendar/status","/api/calendar/calendars","/api/calendar/connection","/api/calendar/sync","/api/calendar/resolve") and not calendar.allows(identity):
+        if path.startswith("/api/calendar/") and path != "/api/calendar/delete" and not calendar.allows(identity):
             return JSONResponse({"error":"Calendar access denied"},403)
         team_path = path.replace('/api/v1/', '/api/', 1)
         team_operation = team_path in ('/api/team/members','/api/team/project-assignments','/api/team/audit') or team_path.startswith('/api/team/members/')

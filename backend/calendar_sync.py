@@ -102,18 +102,33 @@ def apple_bridge(command):
 TEST_CALENDAR_NAME = "Contractor Manager Test"
 
 
+# Only the calendar metadata tables use a provider prefix. Workspace IDs
+# remain "legacy" or generated hex strings, and Apple links stay unchanged.
+GOOGLE_PREFIX = "google:"
+GOOGLE_NAME = "Contractor Manager Google"
+
+
+def google_bridge(command):
+    return dedicated_bridge(command, GOOGLE_NAME, google=True)
+
+
 def shared_test_bridge(command):
+    return dedicated_bridge(command, TEST_CALENDAR_NAME)
+
+
+def dedicated_bridge(command, name, *, google=False):
     """Only the dedicated test calendar may cross the LAN workspace boundary."""
     action = command["action"]
     listing = command if action in ("authorize", "list") else {"action": "list"}
-    choices = [row for row in apple_bridge(listing) if row["title"] == TEST_CALENDAR_NAME]
+    choices = [row for row in apple_bridge(listing) if row["title"] == name
+               and (not google or row.get("calDAV") is True)]
     if action in ("authorize", "list"):
         return choices
     # Recheck the live title and persistent ID, including on background sync.
     if action not in ("sync", "delete", "discover") or not any(
             row["id"] == command.get("calendar") for row in choices):
         raise BridgeError("unavailable")
-    return apple_bridge(command)
+    return apple_bridge({**command, "google": True} if google else command)
 
 
 class CalendarSync:
@@ -163,6 +178,18 @@ class CalendarSync:
                             (identity["company_id"],)).fetchone()
         return not row or row[0] in (None, identity["id"])
 
+    def bridge_for(self, cid):
+        if cid.startswith(GOOGLE_PREFIX):
+            if not self.local_enabled or self.icloud:
+                raise BridgeError("unavailable")
+            return google_bridge
+        return self.bridge
+
+    def accepts_link(self, cid, name):
+        if cid.startswith(GOOGLE_PREFIX):
+            return self.local_enabled and not self.icloud and name == GOOGLE_NAME
+        return self.bridge is not shared_test_bridge or name == TEST_CALENDAR_NAME
+
     def status(self, cid, *, verify=False):
         with closing(self.store.connect()) as c:
             row = c.execute("""SELECT name,enabled,synced,error,calendar FROM cm_calendar_links
@@ -188,7 +215,7 @@ class CalendarSync:
             return {**status, "connection": "reconnect" if status["error"] in
                     ("icloud_credentials", "icloud_calendar") else "connected"}
         try:
-            calendars = self.bridge({"action":"list"})
+            calendars = self.bridge_for(cid)({"action":"list"})
         except BridgeError as error:
             code = str(error)
             state = "reconnect" if code == "permission" else "unavailable"
@@ -222,10 +249,11 @@ class CalendarSync:
         self.auth.audit(c, {"id":"owner", "company_id":cid}, "calendar.sync")
 
     def resolve(self, cid, body):
+        workspace = cid.removeprefix(GOOGLE_PREFIX)
         with self.lock, closing(self.store.connect()) as c, c:
-            state = self.auth.read_state(self.store, cid)
+            state = self.auth.read_state(self.store, workspace)
             c.execute("BEGIN IMMEDIATE")
-            self.verify_revision(c, cid, body.get("revision"))
+            self.verify_revision(c, workspace, body.get("revision"))
             eid, choice = body.get("id"), body.get("choice")
             if not isinstance(eid, str):
                 raise BridgeError("invalid")
@@ -244,7 +272,7 @@ class CalendarSync:
                     value = json.loads(remote)
                     validate_fields(value)
                     event.update(event_fields(value))
-                    self.persist(c, cid, state)
+                    self.persist(c, workspace, state)
                 c.execute("UPDATE cm_calendar_matches SET base=?,issue=NULL,remote=NULL WHERE company=? AND event=?",
                           (remote,cid,eid))
             else:
@@ -261,19 +289,27 @@ class CalendarSync:
             if state["revision"] != body["revision"]:
                 raise BridgeError("retry")
             event = remove_appointment(state["data"] or {}, eid)
-            link = c.execute("""SELECT calendar,marker,name FROM cm_calendar_links
-                WHERE company=? AND (icloud_owner IS NOT NULL)=?""", (cid, bool(self.icloud))).fetchone()
-            if link and self.bridge is shared_test_bridge and link[2] != TEST_CALENDAR_NAME:
-                link = None
-            if link and (self.local_enabled or self.icloud):
-                match = c.execute("SELECT native,external,base FROM cm_calendar_matches WHERE company=? AND event=?",
-                                  (cid,eid)).fetchone()
-                native, external, base = match or (None,None,None)
-                entry = dict(id=eid, marker=link[1], nativeID=native, externalID=external,
-                             base=json.loads(base) if base else None, local=event_fields(event))
-                c.execute("INSERT OR REPLACE INTO cm_calendar_deletions VALUES(?,?,?,?)",
-                          (cid,link[0],eid,json.dumps(entry)))
+            self.queue_deletion(c, cid, event)
             self.persist(c,cid,state)
+
+    def queue_deletion(self, c, workspace, event, *, exclude=None):
+        if not (self.local_enabled or self.icloud):
+            return
+        eid = event["id"]
+        for key in (workspace, GOOGLE_PREFIX + workspace):
+            if key == exclude:
+                continue
+            link = c.execute("""SELECT calendar,marker,name FROM cm_calendar_links
+                WHERE company=? AND enabled=1 AND (icloud_owner IS NOT NULL)=?""", (key, bool(self.icloud))).fetchone()
+            if not link or not self.accepts_link(key,link[2]):
+                continue
+            match = c.execute("SELECT native,external,base FROM cm_calendar_matches WHERE company=? AND event=?",
+                              (key,eid)).fetchone()
+            native, external, base = match or (None,None,None)
+            entry = dict(id=eid, marker=link[1], nativeID=native, externalID=external,
+                         base=json.loads(base) if base else None, local=event_fields(event))
+            c.execute("INSERT OR REPLACE INTO cm_calendar_deletions VALUES(?,?,?,?)",
+                      (key,link[0],eid,json.dumps(entry)))
 
     def configure(self, cid, calendar):
         if self.icloud or not self.local_enabled:
@@ -284,7 +320,7 @@ class CalendarSync:
             if calendar is None:
                 c.execute("UPDATE cm_calendar_links SET enabled=0,error=NULL WHERE company=?", (cid,))
                 return
-            choices = self.bridge({"action":"list"})
+            choices = self.bridge_for(cid)({"action":"list"})
             choice = next((x for x in choices if x["id"] == calendar), None)
             if choice is None:
                 raise BridgeError("unavailable")
@@ -352,15 +388,16 @@ class CalendarSync:
         from .storage import COLLECTIONS, Conflict
         if not self.icloud and not self.local_enabled:
             return
+        workspace = cid.removeprefix(GOOGLE_PREFIX)
         with self.lock, closing(self.store.connect()) as c:
             link = c.execute("""SELECT calendar,marker,icloud_owner,icloud_secret,name FROM cm_calendar_links
                 WHERE company=? AND enabled=1 AND (icloud_owner IS NOT NULL)=?""",
                 (cid, bool(self.icloud))).fetchone()
             if not link:
                 return
-            if self.bridge is shared_test_bridge and link[4] != TEST_CALENDAR_NAME:
+            if not self.accepts_link(cid, link[4]):
                 return
-            state = self.auth.read_state(self.store, cid)
+            state = self.auth.read_state(self.store, workspace)
             events = appointments(state["data"] or {})
             matches = {eid:(native,json.loads(base) if base else None,external) for eid,native,base,external in c.execute(
                 "SELECT event,native,base,external FROM cm_calendar_matches WHERE company=?", (cid,))}
@@ -369,7 +406,7 @@ class CalendarSync:
                 native, base, external = matches.get(eid, (None,None,None))
                 rows.append({"id":eid,"marker":link[1],"local":event_fields(event),"base":base,"nativeID":native,"externalID":external})
             try:
-                bridge = self.icloud_bridge(cid, link[0], link[2], link[3]) if self.icloud else self.bridge
+                bridge = self.icloud_bridge(cid, link[0], link[2], link[3]) if self.icloud else self.bridge_for(cid)
                 queued = {eid:json.loads(payload) for eid,payload in c.execute(
                     "SELECT event,payload FROM cm_calendar_deletions WHERE company=? AND calendar=?", (cid,link[0]))}
                 # A deliberate workspace restore can bring an appointment back before delivery.
@@ -381,12 +418,12 @@ class CalendarSync:
                 results = bridge({"action":"sync","calendar":link[0],"events":rows}) if rows else []
                 if len(results) != len(rows) or {r["id"] for r in results} != set(events):
                     raise BridgeError("failed")
-                discovered = bridge({"action":"discover", "calendar":link[0]}) if state["data"] is not None or self.icloud else []
+                discovered = bridge({"action":"discover", "calendar":link[0]}) if state["data"] is not None or self.icloud or cid.startswith(GOOGLE_PREFIX) else []
                 if state["data"] is None and discovered:
                     state["data"] = {key: [] for key in COLLECTIONS}
                 with c:
                     c.execute("BEGIN IMMEDIATE")
-                    self.verify_revision(c, cid, state["revision"])
+                    self.verify_revision(c, workspace, state["revision"])
                     for eid in acknowledged:
                         c.execute("DELETE FROM cm_calendar_deletions WHERE company=? AND calendar=? AND event=?",
                                   (cid,link[0],eid))
@@ -400,7 +437,8 @@ class CalendarSync:
                             visible = any(item.get("nativeID")==native or
                                           (external and item.get("externalID")==external) for item in discovered)
                             if not visible:
-                                remove_appointment(state["data"], eid)
+                                removed = remove_appointment(state["data"], eid)
+                                self.queue_deletion(c, workspace, removed, exclude=cid)
                                 changed = True
                                 c.execute("UPDATE cm_calendar_matches SET issue=NULL,remote=NULL WHERE company=? AND event=?",
                                           (cid,eid))
@@ -446,7 +484,7 @@ class CalendarSync:
                                      VALUES(?,?,?,?,?)""", (cid,eid,native,json.dumps(fields),external))
                         changed = True
                     if changed:
-                        self.persist(c, cid, state)
+                        self.persist(c, workspace, state)
                     c.execute("UPDATE cm_calendar_links SET synced=?,error=? WHERE company=?",
                               (int(time.time()),"delete_pending" if queued.keys()-acknowledged else None,cid))
             except Conflict:
@@ -474,7 +512,7 @@ class CalendarSync:
                     except (BridgeError,sqlite3.Error,ValueError):
                         continue
         self.stop.clear()
-        self.thread = threading.Thread(target=worker, daemon=True, name="apple-calendar-sync")
+        self.thread = threading.Thread(target=worker, daemon=True, name="calendar-sync")
         self.thread.start()
 
     def close(self):
@@ -483,10 +521,11 @@ class CalendarSync:
             self.thread.join(timeout=2)
 
 
-def calendar_router(service):
-    router = APIRouter(prefix="/api/calendar")
+def calendar_router(service, *, google=False):
+    router = APIRouter(prefix="/api/calendar/google" if google else "/api/calendar")
     def cid(r):
-        return r.state.identity["company_id"]
+        workspace = r.state.identity["company_id"]
+        return GOOGLE_PREFIX + workspace if google else workspace
 
     @router.get("/status")
     def status(request: Request):
@@ -497,7 +536,7 @@ def calendar_router(service):
         try:
             if service.icloud:
                 return service.icloud_calendars(body or {})
-            return service.bridge({"action":"authorize"})
+            return service.bridge_for(cid(request))({"action":"authorize"})
         except BridgeError as e:
             raise HTTPException(503, str(e)) from None
 
@@ -514,13 +553,15 @@ def calendar_router(service):
         except BridgeError as e:
             raise HTTPException(409, str(e)) from None
 
-    @router.post("/delete")
     def delete(request: Request, body: dict):
         try:
             service.delete(cid(request),body)
             return {"ok":True}
         except BridgeError as e:
             raise HTTPException(409, str(e)) from None
+
+    if not google:
+        router.add_api_route("/delete", delete, methods=["POST"])
 
     @router.post("/resolve")
     def resolve(request: Request, body: dict):

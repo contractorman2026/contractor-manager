@@ -34,6 +34,7 @@ struct Request: Decodable {
     let action: String
     let calendar: String?
     let events: [Entry]?
+    let google: Bool?
 }
 struct ResultRow: Encodable {
     let id: String
@@ -54,6 +55,7 @@ struct CalendarChoice: Encodable {
     let id: String
     let title: String
     let source: String
+    let calDAV: Bool
 }
 struct BridgeError: Error { let code: String; init(_ code: String) { self.code = code } }
 
@@ -75,6 +77,12 @@ struct Bridge {
         FileHandle.standardOutput.write(try JSONEncoder().encode(value))
     }
 
+    // Some CalDAV servers discard custom URL properties. Preserve the
+    // per-appointment marker in the notes of app-created Google events too.
+    static func marked(_ event: EKEvent, _ marker: URL) -> Bool {
+        event.url == marker || event.notes?.components(separatedBy: .newlines).contains(marker.absoluteString) == true
+    }
+
     static func findEvent(_ row: Entry, _ calendar: EKCalendar, _ store: EKEventStore) throws -> EKEvent? {
         let marker = URL(string: "contractor-manager://appointment/" + row.marker + "/" + row.id)!
         var match: EKEvent?
@@ -84,7 +92,7 @@ struct Bridge {
                 if event.calendarItemExternalIdentifier == external && event.url?.scheme != "contractor-manager" {
                     match = event
                 }
-            } else if event.url == marker {
+            } else if marked(event, marker) {
                 match = event
             } else {
                 throw BridgeError("ambiguous")
@@ -104,7 +112,7 @@ struct Bridge {
                 let date = Date(timeIntervalSince1970: Double(timestamp))
                 let predicate = store.predicateForEvents(withStart: date.addingTimeInterval(-86400 * 180),
                     end: date.addingTimeInterval(86400 * 180), calendars: [calendar])
-                for event in store.events(matching: predicate) where event.url == marker {
+                for event in store.events(matching: predicate) where marked(event, marker) {
                     matches[event.calendarItemIdentifier] = event
                 }
             }
@@ -114,7 +122,7 @@ struct Bridge {
         return match
     }
 
-    static func reconcile(_ row: Entry, _ calendar: EKCalendar, _ store: EKEventStore) throws -> ResultRow {
+    static func reconcile(_ row: Entry, _ calendar: EKCalendar, _ store: EKEventStore, google: Bool = false) throws -> ResultRow {
         if let event = try findEvent(row, calendar, store) {
             if event.status == .canceled { throw BridgeError("missing") }
             if event.isAllDay || event.hasRecurrenceRules || event.hasAttendees {
@@ -136,6 +144,7 @@ struct Bridge {
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
         event.url = URL(string: "contractor-manager://appointment/" + row.marker + "/" + row.id)
+        if google { event.notes = event.url?.absoluteString }
         row.local.apply(to: event)
         try store.save(event, span: .thisEvent)
         return ResultRow(id: row.id, nativeID: event.eventIdentifier, value: Fields(event), issue: nil)
@@ -152,11 +161,15 @@ struct Bridge {
             guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw BridgeError("permission") }
             let writable = store.calendars(for: .event).filter { $0.allowsContentModifications }
             if ["authorize","list"].contains(request.action) {
-                try emit(writable.map { CalendarChoice(id: $0.calendarIdentifier, title: $0.title, source: $0.source.title) })
+                try emit(writable.map { CalendarChoice(id: $0.calendarIdentifier, title: $0.title, source: $0.source.title, calDAV: $0.source.sourceType == .calDAV) })
                 return
             }
             guard ["sync", "discover", "delete"].contains(request.action), let calendar = writable.first(where: { $0.calendarIdentifier == request.calendar })
             else { throw BridgeError("unavailable") }
+            if request.google == true {
+                guard calendar.source.sourceType == .calDAV, calendar.title == "Contractor Manager Google"
+                else { throw BridgeError("unavailable") }
+            }
             if request.action == "delete" {
                 let results = (request.events ?? []).map { row -> Deletion in
                     do {
@@ -180,6 +193,7 @@ struct Bridge {
                 let items = store.events(matching: predicate).compactMap { event -> DiscoveredEvent? in
                     guard !event.isAllDay, !event.hasRecurrenceRules, !event.isDetached, !event.hasAttendees,
                           event.status != .canceled, event.url?.scheme != "contractor-manager",
+                          !(request.google == true && (event.notes ?? "").contains("contractor-manager://appointment/")),
                           let native = event.eventIdentifier, let external = event.calendarItemExternalIdentifier,
                           !external.isEmpty else { return nil }
                     return DiscoveredEvent(externalID: external, nativeID: native, value: Fields(event))
@@ -188,7 +202,7 @@ struct Bridge {
                 return
             }
             let results = (request.events ?? []).map { row -> ResultRow in
-                do { return try reconcile(row, calendar, store) }
+                do { return try reconcile(row, calendar, store, google: request.google == true) }
                 catch { return ResultRow(id: row.id, nativeID: row.nativeID, value: nil,
                                          issue: (error as? BridgeError)?.code ?? "failed") }
             }

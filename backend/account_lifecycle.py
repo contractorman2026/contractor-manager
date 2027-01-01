@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from .calendar_sync import GOOGLE_PREFIX
 from .materials import load_materials
 from .private_files import PrivateFiles
 from .storage import COLLECTIONS
@@ -123,7 +124,7 @@ def account_router(auth, store, calendar):
                     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                         conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
                 for table in ("cm_calendar_links","cm_calendar_matches","cm_calendar_deletions"):
-                    conn.execute(f"DELETE FROM {table} WHERE company=?", (cid,))
+                    conn.execute(f"DELETE FROM {table} WHERE company IN (?,?)", (cid,GOOGLE_PREFIX+cid))
                 if cid == "legacy":
                     for table in ["state","fx_meta",*("fx_"+key for key in COLLECTIONS)]:
                         conn.execute(f"DELETE FROM {table}")
