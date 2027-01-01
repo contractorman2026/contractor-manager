@@ -8,7 +8,7 @@ const calendarLabels = {
   Calendar: ['Календарь','Calendario'],
   'New appointment': ['Новая встреча','Nueva cita'],
   'Delete appointment?': ['Удалить встречу?','¿Eliminar la cita?'],
-  'The appointment will also be removed from linked calendars on sync.': ['При синхронизации встреча также будет удалена из подключённых календарей.','Al sincronizar, también se eliminará la cita de los calendarios vinculados.'],
+  'The appointment will also be removed from the linked calendar on sync.': ['При синхронизации встреча также будет удалена из подключённого календаря.','Al sincronizar, también se eliminará la cita del calendario vinculado.'],
   'Deletion pending': ['Удаление ожидает синхронизации','Eliminación pendiente de sincronización'],
   Appointment: ['Встреча','Cita'],
   Starts: ['Начало','Inicio'], Ends: ['Окончание','Fin'],
@@ -53,12 +53,13 @@ const calendarLabels = {
   'Connect Google Calendar': ['Подключить Google Calendar','Conectar Google Calendar'],
   'Google Calendar settings': ['Настройки Google Calendar','Ajustes de Google Calendar'],
   'Disconnect Google Calendar?': ['Отключить Google Calendar?','¿Desconectar Google Calendar?'],
-  'Manage Google Calendar on the host Mac.': ['Подключение Google Calendar настраивается на Mac.','Configura Google Calendar en el Mac anfitrión.'],
+  'Switch calendar': ['Сменить календарь','Cambiar calendario'],
+  'Appointments will stay in the app and in the previous calendar. Only the new calendar will sync with the app.': ['Встречи останутся в приложении и в прежнем календаре. Синхронизация продолжится только с новым календарём.','Las citas se conservarán en la aplicación y en el calendario anterior. Solo se sincronizará el nuevo calendario.'],
   'Add Google to Calendar on your Mac and create an empty “Contractor Manager Google” calendar in the Google account.': ['Добавьте Google в приложение «Календарь» на Mac. В аккаунте Google создайте пустой календарь «Contractor Manager Google».','Añade Google a Calendario en el Mac y crea un calendario vacío «Contractor Manager Google» en tu cuenta de Google.'],
   'No matching calendar. Refresh calendars on the Mac and check the helper build.': ['Календарь не найден. Обновите календари на Mac и проверьте сборку модуля.','No se encontró el calendario. Actualiza los calendarios en el Mac y comprueba el módulo.'],
-  'Verify the Google account below. Test appointments, addresses, edits and deletions sync across all connected calendars.': ['Проверьте, что выбран аккаунт Google. Тестовые встречи, адреса, изменения и удаления синхронизируются со всеми подключёнными календарями.','Verifica la cuenta de Google. Las citas de prueba, direcciones, cambios y eliminaciones se sincronizan con todos los calendarios conectados.'],
-  'Connect Apple Calendar on the host Mac. Appointments are shared here.': ['Подключение настраивается на Mac. Здесь можно просматривать и создавать встречи.','Configura la conexión en el Mac. Aquí puedes ver y crear citas.'],
-  'Apple sync is off in mobile test mode.': ['Синхронизация с Apple отключена в режиме мобильного тестирования.','La sincronización con Apple está desactivada en la prueba móvil.'],
+  'Verify the Google account below. Test appointments, addresses, edits and deletions sync both ways.': ['Проверьте, что выбран аккаунт Google. Тестовые встречи, адреса, изменения и удаления синхронизируются в обе стороны.','Verifica la cuenta de Google. Las citas de prueba, direcciones, cambios y eliminaciones se sincronizan en ambos sentidos.'],
+  'Connect a calendar on the host Mac. Appointments are shared here.': ['Подключение настраивается на Mac. Здесь можно просматривать и создавать встречи.','Configura la conexión en el Mac. Aquí puedes ver y crear citas.'],
+  'Calendar sync is off in mobile test mode.': ['Синхронизация календаря отключена в режиме мобильного тестирования.','La sincronización del calendario está desactivada en la prueba móvil.'],
   'Sign in as the installation owner on the Mac to connect.': ['Для подключения войдите на Mac под учётной записью владельца установки.','Para conectar, inicia sesión en el Mac como propietario de la instalación.'],
   'Create a calendar named “Contractor Manager Test” in Apple Calendar on the Mac, then try again.': ['Создайте на Mac в Календаре Apple календарь «Contractor Manager Test» и повторите подключение.','Crea un calendario llamado «Contractor Manager Test» en Calendario de Apple en el Mac y vuelve a intentarlo.'],
   'Only test appointments. This calendar syncs both ways with devices on your network.': ['Только тестовые встречи. Изменения в этом календаре и в приложении на устройствах вашей сети синхронизируются в обе стороны.','Solo citas de prueba. Los cambios se sincronizan en ambos sentidos con los dispositivos de tu red.'],
@@ -193,7 +194,7 @@ function appointmentForm(projectId,eventId,selectedDay) {
 function confirmAppointmentDeletion(event) {
   const expected=revision;
   const body=`<p><strong>${esc(event.title)}</strong><br>${esc(new Date(event.start*1000).toLocaleString(lang))}</p>
-    <p>${t('The appointment will also be removed from linked calendars on sync.')}</p>`;
+    <p>${t('The appointment will also be removed from the linked calendar on sync.')}</p>`;
   foxDialog('Delete appointment?',body,'Delete',()=>{
     if(!writeResource('DELETE','appointments/'+encodeURIComponent(event.id),{},expected,appointmentVersions.get(event)))return false;
     render();
@@ -363,7 +364,10 @@ function calendarMessage(code) {
   return t(({delete_pending:'Deletion pending',permission:'Allow full calendar access in macOS settings',no_helper:'Calendar helper unavailable',in_use:'Used by another company',conflict:'Edited in both calendars',missing:'Missing in Apple Calendar',retry:'Refresh and try again',unsupported:'Check event in Apple Calendar',ambiguous:'Check event in Apple Calendar'})[code]||'Calendar unavailable');
 }
 const googleSetup='Add Google to Calendar on your Mac and create an empty “Contractor Manager Google” calendar in the Google account.';
-async function chooseGoogleCalendar() {
+function switchWarning(switching) {
+  return switching?`<p><strong>${t('Appointments will stay in the app and in the previous calendar. Only the new calendar will sync with the app.')}</strong></p>`:'';
+}
+async function chooseGoogleCalendar(switching=false) {
   const company=ownerProfile.companyId;
   try {
     const calendars=await calendarAPI('google/calendars',{});
@@ -372,11 +376,11 @@ async function chooseGoogleCalendar() {
       alert(t(googleSetup)+'\n'+t('No matching calendar. Refresh calendars on the Mac and check the helper build.')+' sh native/calendar/build.sh');
       return;
     }
-    foxDialog('Connect Google Calendar',`<p>${t('Verify the Google account below. Test appointments, addresses, edits and deletions sync across all connected calendars.')}</p>
+    foxDialog('Connect Google Calendar',`${switchWarning(switching)}<p>${t('Verify the Google account below. Test appointments, addresses, edits and deletions sync both ways.')}</p>
       <select id="googleCalendar" aria-label="Google Calendar"><option value="">—</option>
       ${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
-      'Connect Google Calendar',()=>{if(ownerProfile.companyId===company&&$('googleCalendar').value)
-        return calendarAction('google/connection',{calendar:$('googleCalendar').value});},false,{focusTitle:true});
+      switching?'Switch calendar':'Connect Google Calendar',()=>{if(ownerProfile.companyId===company&&$('googleCalendar').value)
+        return calendarAction('google/connection',{calendar:$('googleCalendar').value,switch:switching});},false,{focusTitle:true});
     const confirm=$('foxConfirm');
     confirm.disabled=true;
     $('googleCalendar').onchange=event=>{confirm.disabled=!event.target.value;};
@@ -389,15 +393,17 @@ function calendarSettings(status,provider,prefix) {
     <div class="form-actions"><button type="button" id="disconnectCalendar" class="danger">${t('Disconnect')}</button></div>`,
     'Sync Now',()=>calendarAction(prefix+'sync',{}));
   $('foxConfirm').disabled=status.connection!=='connected';
-  $('disconnectCalendar').onclick=()=>foxDialog('Disconnect '+provider+' Calendar?',
+  $('disconnectCalendar').onclick=()=>disconnectCalendar(provider,prefix);
+}
+function disconnectCalendar(provider,prefix) {
+  foxDialog('Disconnect '+provider+' Calendar?',
     `<p>${t('Existing events will remain in both calendars.')}</p>`,
     'Disconnect',()=>calendarAction(prefix+'connection',{calendar:null}),true);
 }
-async function loadCalendarConnection(host,provider) {
+function renderCalendarConnection(host,provider,status,canSwitch) {
   const google=provider==='Google', prefix=google?'google/':'';
   const message=code=>calendarMessage(code).replaceAll('Apple',provider);
   try {
-    const status=await calendarAPI(prefix+'status');
     if(!host.isConnected)return;
     const connected=status.connection==='connected', reconnect=status.connection==='reconnect';
     const settings=esc(t(provider+' Calendar settings'));
@@ -406,13 +412,20 @@ async function loadCalendarConnection(host,provider) {
       ${status.enabled?`<button type="button" class="secondary calendar-gear" aria-label="${settings}" title="${settings}">⚙</button>`:''}
       </div></div>
       ${status.name&&status.enabled?`<p class="muted">${esc(status.name)}</p>`:''}
+      ${status.enabled?`<p class="muted">${t('Last Synced')} · ${status.synced?esc(new Date(status.synced*1000).toLocaleString(lang)):'—'}</p>
+        <div class="form-actions">
+        ${canSwitch?`<button type="button" class="secondary calendar-switch">${t('Switch calendar')} → ${google?'Apple':'Google'} Calendar</button>`:''}
+        <button type="button" class="secondary calendar-disconnect">${t('Disconnect')}</button></div>`:''}
       ${status.connection==='disconnected'||reconnect?`
         ${google?`<p class="muted">${t(googleSetup)}</p>`:''}
         <div class="form-actions"><button type="button" class="calendar-connect">${t(reconnect?'Reconnect':'Connect '+provider+' Calendar')}</button></div>`:''}
       ${status.connection==='unavailable'?`<p role="status">${t('Connection unavailable')}</p>`:''}
       ${status.error?`<p class="muted">${esc(message(status.error))}</p>`:''}`;
     const connect=host.querySelector('.calendar-connect'), gear=host.querySelector('.calendar-gear');
-    if(connect)connect.onclick=google?chooseGoogleCalendar:()=>ownerProfile.icloudCalendarAccess
+    const change=host.querySelector('.calendar-switch'), disconnect=host.querySelector('.calendar-disconnect');
+    if(change)change.onclick=()=>google?chooseCalendar(false,true):chooseGoogleCalendar(true);
+    if(disconnect)disconnect.onclick=()=>disconnectCalendar(provider,prefix);
+    if(connect)connect.onclick=google?()=>chooseGoogleCalendar():()=>ownerProfile.icloudCalendarAccess
       ? enterICloudCredentials(reconnect) : chooseCalendar(reconnect);
     if(gear)gear.onclick=()=>calendarSettings(status,provider,prefix);
     for(const [id,issue] of Object.entries(status.enabled?status.issues:{})) {
@@ -434,15 +447,28 @@ async function calendarStatus() {
   const host=$('calendarLink');if(!host)return;
   const available=ownerProfile.icloudCalendarAccess||ownerProfile.localCalendarAccess!==false;
   const google=ownerProfile.localCalendarAccess&&!ownerProfile.icloudCalendarAccess;
-  const notice=ownerProfile.sharedMacCalendar?'Connect Apple Calendar on the host Mac. Appointments are shared here.':
-    ownerProfile.mobileTest?'Apple sync is off in mobile test mode.':'Sign in as the installation owner on the Mac to connect.';
-  host.innerHTML=`<section class="panel" id="appleConnection"><strong>Apple Calendar</strong>
-    <p role="status">${t(available?'Checking connection…':notice)}</p></section>
-    ${google||ownerProfile.sharedMacCalendar?`<section class="panel" id="googleConnection"><strong>Google Calendar</strong>
-    <p role="status">${t(google?'Checking connection…':'Manage Google Calendar on the host Mac.')}</p></section>`:''}`;
+  const notice=ownerProfile.sharedMacCalendar?'Connect a calendar on the host Mac. Appointments are shared here.':
+    ownerProfile.mobileTest?'Calendar sync is off in mobile test mode.':'Sign in as the installation owner on the Mac to connect.';
+  host.innerHTML=`<section class="panel" role="status">${t(available?'Checking connection…':notice)}</section>`;
   if(!available)return;
-  await Promise.all([loadCalendarConnection($('appleConnection'),'Apple'),
-    google&&loadCalendarConnection($('googleConnection'),'Google')]);
+  const company=ownerProfile.companyId;
+  try {
+    const providers=google?['Apple','Google']:['Apple'];
+    const statuses=await Promise.all(providers.map(provider=>calendarAPI(provider==='Google'?'google/status':'status')));
+    if(!host.isConnected||company!==ownerProfile.companyId)return;
+    host.replaceChildren();
+    const active=statuses.findIndex(status=>status.enabled);
+    providers.forEach((provider,index)=>{
+      if(active!==-1&&index!==active)return;
+      const panel=document.createElement('section');
+      panel.className='panel';
+      panel.id=provider.toLowerCase()+'Connection';
+      host.append(panel);
+      renderCalendarConnection(panel,provider,statuses[index],google);
+    });
+  } catch(error) {
+    if(host.isConnected)host.textContent=calendarMessage(error.message);
+  }
 }
 function enterICloudCredentials(reconnect) {
   const action=reconnect?'Reconnect':'Connect Apple Calendar';
@@ -471,20 +497,22 @@ function enterICloudCredentials(reconnect) {
     }
   };
 }
-function showCalendarChoices(action,calendars,credentials) {
+function showCalendarChoices(action,calendars,credentials,switching=false) {
+  const company=ownerProfile.companyId;
   if(!calendars.length&&ownerProfile.sharedMacCalendar){
     alert(t('Create a calendar named “Contractor Manager Test” in Apple Calendar on the Mac, then try again.'));
     return;
   }
   if(!calendars.length)throw Error(credentials?'icloud_calendar':'unavailable');
-  foxDialog(action,`<p>${t(ownerProfile.sharedMacCalendar?'Only test appointments. This calendar syncs both ways with devices on your network.':'Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.')}</p>
+  foxDialog(action,`${switchWarning(switching)}<p>${t(ownerProfile.sharedMacCalendar?'Only test appointments. This calendar syncs both ways with devices on your network.':'Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.')}</p>
     <select id="appleCalendar" aria-label="${esc(t('Apple Calendar settings'))}">${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
-    action,()=>calendarAction('connection',{...credentials,calendar:$('appleCalendar').value}),false,{focusTitle:true});
+    switching?'Switch calendar':action,()=>company===ownerProfile.companyId&&calendarAction('connection',{...credentials,calendar:$('appleCalendar').value,switch:switching}),false,{focusTitle:true});
 }
-async function chooseCalendar(reconnect=false) {
+async function chooseCalendar(reconnect=false,switching=false) {
+  const company=ownerProfile.companyId;
   try {
-    const calendars=await calendarAPI('calendars',{});if(page!=='Calendar')return;
-    showCalendarChoices(reconnect?'Reconnect':'Connect Apple Calendar',calendars);
+    const calendars=await calendarAPI('calendars',{});if(page!=='Calendar'||company!==ownerProfile.companyId)return;
+    showCalendarChoices(reconnect?'Reconnect':'Connect Apple Calendar',calendars,null,switching);
   } catch(error){alert(calendarMessage(error.message));}
 }
 async function calendarAction(path,body) {

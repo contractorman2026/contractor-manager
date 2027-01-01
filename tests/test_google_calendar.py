@@ -6,12 +6,27 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from backend.calendar_sync import GOOGLE_NAME, TEST_CALENDAR_NAME
+from backend.calendar_sync import CalendarSync, GOOGLE_NAME, TEST_CALENDAR_NAME
+from contextlib import closing
 from backend.main import create_app
 from backend.storage import Store
 
 
 class GoogleCalendarTests(unittest.TestCase):
+    def test_upgrade_preserves_calendar_history_and_other_companies(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = Store(Path(td)/'foxfix.db')
+            CalendarSync(store,None)
+            with closing(store.connect()) as c, c:
+                for key in ['legacy','google:legacy','google:second']:
+                    c.execute("INSERT INTO cm_calendar_links(company,calendar,name,marker,enabled) VALUES(?,?,?,?,1)",
+                              (key,key,key,key))
+            service = CalendarSync(store,None)
+            self.assertTrue(service.status("legacy")["enabled"])
+            self.assertFalse(service.status("google:legacy")["enabled"])
+            self.assertEqual(service.status("google:legacy")["name"],"google:legacy")
+            self.assertTrue(service.status("google:second")["enabled"])
+
     def test_shared_calendars(self):
         url = 'http://192.168.1.10:8766'
         headers = {'X-FoxFix':'local','Origin':url,'X-Company-Id':'legacy'}
@@ -56,7 +71,11 @@ class GoogleCalendarTests(unittest.TestCase):
                     return mac.get('/api/state').json()['revision']
                 self.assertEqual(phone.put('/api/v1/appointments/'+eid,json=dict(visit,revision=revision())).status_code,200)
                 for route, cal in [(apple,'a'),(google,'g')]:
-                    self.assertEqual(mac.post(route+'connection',json={'calendar':cal}).status_code,200)
+                    if route==google:
+                        for data in [{'calendar':cal},{'calendar':'private','switch':True}]:
+                            self.assertEqual(mac.post(route+'connection',json=data).status_code,409)
+                            self.assertTrue(mac.get(apple+'status').json()['enabled'])
+                    self.assertEqual(mac.post(route+'connection',json={'calendar':cal,'switch':route==google}).status_code,200)
                     self.assertEqual(mac.post(route+'sync').status_code,200)
                     self.assertIn((cal,eid),sent)
                 self.assertEqual(mac.post(google+'sync').status_code,200)
@@ -65,9 +84,14 @@ class GoogleCalendarTests(unittest.TestCase):
                 self.assertEqual(mac.post(apple+'delete',json=dict(id=eid,revision=revision())).status_code,200)
                 for route in [apple,google]:
                     self.assertEqual(mac.post(route+'sync').status_code,200)
-                self.assertCountEqual(deleted,[('a',eid),('g',eid)])
+                self.assertCountEqual(deleted,[('g',eid)])
+                self.assertFalse(mac.get(apple+'status').json()['enabled'])
+                self.assertEqual(mac.post(apple+'connection',json={'calendar':'a','switch':True}).status_code,200)
+                self.assertFalse(mac.get(google+'status').json()['enabled'])
+                self.assertEqual(mac.post(google+'connection',json={'calendar':'g','switch':True}).status_code,200)
                 choices[0]['title']='Personal'
                 self.assertEqual(mac.post(google+'sync').status_code,409)
                 self.assertEqual(mac.post(google+'connection',json={'calendar':None}).status_code,200)
                 self.assertFalse(mac.get(google+'status').json()['enabled'])
-                self.assertEqual(mac.get(apple+'status').json()['connection'],'connected')
+                self.assertFalse(mac.get(apple+'status').json()['enabled'])
+                self.assertEqual([i['title'] for i in phone.get('/api/v1/appointments').json()['items']],['Imported'])
