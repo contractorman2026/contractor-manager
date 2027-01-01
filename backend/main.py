@@ -18,7 +18,7 @@ from .documents_api import documents_router
 from .payments_api import payments_router
 from .estimate_invoices_api import estimate_invoice_router
 from .team import TeamAuth
-from .calendar_sync import CalendarSync, calendar_router
+from .calendar_sync import CalendarSync, calendar_router, shared_test_bridge
 from contextlib import asynccontextmanager, contextmanager
 import sqlite3
 import stat
@@ -70,9 +70,11 @@ def test_data_server_lock(data):
     finally:
         os.close(fd)
 
-def create_app(store,port=8765, *, read_finances=None, deliver_verification=None, local_calendar_owner_id=None, mobile_test_host=None):
+def create_app(store,port=8765, *, read_finances=None, deliver_verification=None, local_calendar_owner_id=None, mobile_test_host=None, mac_calendar=False):
     public_origin = os.environ.get("FOXF_FIX_PUBLIC_ORIGIN")
     icloud_key = os.environ.get("FOXF_FIX_ICLOUD_KEY")
+    if mac_calendar and not mobile_test_host:
+        raise ValueError("Shared Mac calendar requires LAN test mode")
     if mobile_test_host is not None:
         if not private_lan_ip(mobile_test_host):
             raise ValueError("Mobile testing requires a private IPv4 address")
@@ -89,7 +91,14 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     auth.secure_session_cookie = bool(public_origin)
     auth.mobile_test_mode = mobile_test_host is not None
     auth.icloud_calendar_access = icloud_key is not None
-    calendar=CalendarSync(store,auth,icloud_key=icloud_key,local_enabled=False) if public_origin else CalendarSync(store,auth,local_enabled=mobile_test_host is None)
+    if mac_calendar:
+        calendar=CalendarSync(store,auth,bridge=shared_test_bridge)
+    elif public_origin:
+        calendar=CalendarSync(store,auth,icloud_key=icloud_key,local_enabled=False)
+    elif mobile_test_host:
+        calendar=CalendarSync(store,auth,local_enabled=False)
+    else:
+        calendar=CalendarSync(store,auth)
     @asynccontextmanager
     async def lifespan(app):
         calendar.start()
@@ -124,6 +133,12 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
             return JSONResponse({},403)
         if request.headers.get('host')!=host:return JSONResponse({},403)
         if path.startswith('/api/') and (request.headers.get('x-foxfix')!='local' or request.headers.get('origin') not in (None,origin)):return JSONResponse({},403)
+        # Uvicorn proxy headers are disabled on the LAN listener. Only an
+        # actual connection from this Mac to its own bound IP may manage EventKit.
+        request.state.mac_calendar = mac_calendar
+        request.state.on_calendar_mac = bool(mac_calendar and request.client.host == mobile_test_host)
+        if mac_calendar and path.startswith('/api/calendar/') and not request.state.on_calendar_mac:
+            return JSONResponse({"error":"Calendar access denied"},403)
         identity=auth.identity(request)
         if path.startswith('/api/') and path not in public_routes and not identity:return JSONResponse({'error':'Authentication required'},401)
         request.state.identity=identity
@@ -263,7 +278,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     def staff_view(request:Request):return auth.staff_view(store,request.state.identity)
     return app
 
-def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None, mobile_test_host=None):
+def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None, mobile_test_host=None, mac_calendar=False):
     data = pathlib.Path(data)
     delivery = None
     if test_mailbox:
@@ -274,7 +289,7 @@ def runtime_app(data, port, *, test_mailbox=False, local_calendar_owner_id=None,
             with tempfile.NamedTemporaryFile(mode="w",dir=mailbox,delete=False,suffix=".json") as message:
                 json.dump({"email":email,"token":token},message)
     return create_app(Store(data/'foxfix.db'),port,deliver_verification=delivery,
-                      local_calendar_owner_id=local_calendar_owner_id, mobile_test_host=mobile_test_host)
+                      local_calendar_owner_id=local_calendar_owner_id, mobile_test_host=mobile_test_host, mac_calendar=mac_calendar)
 
 
 def reload_app():
@@ -288,9 +303,12 @@ def main():
     p.add_argument('--reload',action='store_true',help='Automatically restart development server after backend Python changes (requires isolated FOXF_FIX_DATA)')
     p.add_argument('--mobile-test', metavar='PRIVATE_IP', help='LAN test mode: bind to this private IPv4 address and use .mobile-test-data only (HTTP, fake records)')
     p.add_argument('--share-dev-data',action='store_true',help='With --mobile-test only: use the existing repository .dev-data test database after a verified backup')
+    p.add_argument('--mac-calendar',action='store_true',help='Enable dedicated Contractor Manager Test calendar on the host Mac in shared testing mode')
     p.add_argument('--local-calendar-owner-id', type=int,
                    help='Assign Mac calendar access to an existing owner on this installation')
     a=p.parse_args()
+    if a.mac_calendar and not a.share_dev_data:
+        p.error("--mac-calendar requires --share-dev-data and --mobile-test")
     if a.share_dev_data and a.mobile_test is None:
         p.error("--share-dev-data requires --mobile-test")
     if a.share_dev_data and os.name != "posix":
@@ -316,7 +334,7 @@ def main():
     if a.reload and (os.environ.get("FOXF_FIX_PUBLIC_ORIGIN") or os.environ.get("FOXF_FIX_ICLOUD_KEY")):
         p.error("--reload is for local development only")
     config=dict(data=str(data),port=a.port,test_mailbox=a.test_mailbox,
-                local_calendar_owner_id=a.local_calendar_owner_id,mobile_test_host=a.mobile_test)
+                local_calendar_owner_id=a.local_calendar_owner_id,mobile_test_host=a.mobile_test,mac_calendar=a.mac_calendar)
     bind_host = a.mobile_test or '127.0.0.1'
     url=f'http://{bind_host}:{a.port}/'
     if a.mobile_test is not None:

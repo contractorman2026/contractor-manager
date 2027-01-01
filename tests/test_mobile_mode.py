@@ -51,7 +51,7 @@ class MobileModeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root=pathlib.Path(td)
             env={"FOXF_FIX_DATA":str(root/'unrelated-production')}
-            with patch('backend.main.ROOT',root), patch.dict(os.environ,env,clear=True), patch.object(sys,'argv',['server.py','--mobile-test','192.168.1.10','--share-dev-data','--port','8766','--reload','--no-browser']), patch('uvicorn.run') as run, patch('os.umask'):
+            with patch('backend.main.ROOT',root), patch.dict(os.environ,env,clear=True), patch.object(sys,'argv',['server.py','--mobile-test','192.168.1.10','--share-dev-data','--mac-calendar','--port','8766','--reload','--no-browser']), patch('uvicorn.run') as run, patch('os.umask'):
                 with self.assertRaises(SystemExit): main()
                 run.assert_not_called()
                 data=root/'.dev-data'
@@ -62,6 +62,8 @@ class MobileModeTests(unittest.TestCase):
                     run.assert_not_called()
                 main()
                 config=json.loads(os.environ['_FOXF_FIX_RELOAD_CONFIG'])
+                self.assertTrue(config['mac_calendar'])
+                self.assertFalse(run.call_args.kwargs['proxy_headers'])
                 self.assertEqual(config['data'],str(data))
                 self.assertEqual(config['mobile_test_host'],'192.168.1.10')
                 self.assertEqual(run.call_args.kwargs['host'],'192.168.1.10')
@@ -73,6 +75,63 @@ class MobileModeTests(unittest.TestCase):
                 self.assertEqual(store.read()['data']['clients'][0]['name'],'Existing test client')
                 self.assertFalse((root/'.mobile-test-data').exists())
                 self.assertFalse((root/'unrelated-production').exists())
+
+    def test_shared_mac_calendar_from_phone(self):
+        from uuid import uuid4
+        import threading
+        from backend.calendar_sync import CalendarSync, TEST_CALENDAR_NAME
+        url='http://192.168.1.10:8766'
+        h={'X-FoxFix':'local','Origin':url,'X-Company-Id':'legacy'}
+        account=dict(email='mobile@example.test',name='Test Owner',company='Demo',language='ru',password='test-only-password-123')
+        choices=[dict(id='private',title='Personal'),dict(id='test',title=TEST_CALENDAR_NAME)]
+        sent=[]
+        synced=threading.Event()
+        def bridge(cmd):
+            if cmd['action'] in ('authorize','list'):
+                return choices
+            self.assertEqual(cmd['calendar'],'test')
+            if cmd['action']=='discover':
+                synced.set()
+                return []
+            self.assertEqual(cmd['action'],'sync')
+            sent.extend(cmd['events'])
+            return [dict(id=e['id'],nativeID='native',value=e['local']) for e in cmd['events']]
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{},clear=True), \
+             patch('backend.calendar_sync.apple_bridge',side_effect=bridge), \
+             patch.object(CalendarSync,'POLL_SECONDS',0.1):
+            store=Store(pathlib.Path(td)/'foxfix.db')
+            app=create_app(store,8766,mobile_test_host='192.168.1.10',mac_calendar=True)
+            with TestClient(app,base_url=url,client=('192.168.1.10',50001)) as mac:
+                phone=TestClient(app,base_url=url,client=('192.168.1.20',50002))
+                tablet=TestClient(app,base_url=url,client=('192.168.1.21',50003))
+                self.addCleanup(phone.close)
+                self.addCleanup(tablet.close)
+                self.assertEqual(mac.post('/api/auth/register',headers=h,json=account).status_code,200)
+                self.assertTrue(mac.get('/api/auth/status',headers=h).json()['profile']['localCalendarAccess'])
+                for device in (phone,tablet):
+                    self.assertEqual(device.post('/api/auth/login',headers=h,json=account).status_code,200)
+                    spoof={**h,'X-Forwarded-For':'192.168.1.10','X-Real-IP':'192.168.1.10'}
+                    profile=device.get('/api/auth/status',headers=spoof).json()['profile']
+                    self.assertFalse(profile['localCalendarAccess'])
+                    self.assertTrue(profile['sharedMacCalendar'])
+                    self.assertEqual(device.get('/api/calendar/status',headers=spoof).status_code,403)
+                    for operation in ['connection','calendars','sync','resolve','delete']:
+                        self.assertEqual(device.post('/api/calendar/'+operation,headers=spoof,json={}).status_code,403)
+                self.assertEqual(mac.post('/api/calendar/calendars',headers=h,json={}).json(),choices[1:])
+                self.assertEqual(mac.post('/api/calendar/connection',headers=h,json={'calendar':'private'}).status_code,409)
+                eid=str(uuid4())
+                state=phone.get('/api/state',headers=h).json()
+                event=dict(title='Demo visit',start=1800000000,end=1800003600,address='Demo',revision=state['revision'])
+                result=phone.put('/api/v1/appointments/'+eid,headers=h,json=event)
+                self.assertEqual(result.status_code,200,result.text)
+                self.assertEqual(tablet.get('/api/v1/appointments',headers=h).json()['items'][0]['title'],'Demo visit')
+                self.assertEqual(mac.post('/api/calendar/connection',headers=h,json={'calendar':'test'}).status_code,200)
+                self.assertTrue(synced.wait(3))
+                self.assertEqual(sent[0]['id'],eid)
+                self.assertEqual(sent[0]['local']['title'],'Demo visit')
+                choices[1]['title']='Personal'
+                self.assertEqual(mac.post('/api/calendar/sync',headers=h,json={}).status_code,409)
+                self.assertEqual(mac.get('/api/calendar/status',headers=h).json()['connection'],'reconnect')
 
     def test_lan_auth_and_host_origin_guards(self):
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{},clear=True):

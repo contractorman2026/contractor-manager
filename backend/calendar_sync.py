@@ -99,7 +99,26 @@ def apple_bridge(command):
     return payload
 
 
+TEST_CALENDAR_NAME = "Contractor Manager Test"
+
+
+def shared_test_bridge(command):
+    """Only the dedicated test calendar may cross the LAN workspace boundary."""
+    action = command["action"]
+    listing = command if action in ("authorize", "list") else {"action": "list"}
+    choices = [row for row in apple_bridge(listing) if row["title"] == TEST_CALENDAR_NAME]
+    if action in ("authorize", "list"):
+        return choices
+    # Recheck the live title and persistent ID, including on background sync.
+    if action not in ("sync", "delete", "discover") or not any(
+            row["id"] == command.get("calendar") for row in choices):
+        raise BridgeError("unavailable")
+    return apple_bridge(command)
+
+
 class CalendarSync:
+    POLL_SECONDS = 60
+
     def __init__(self, store, auth, bridge=apple_bridge, *, icloud_key=None, local_enabled=True):
         self.store, self.auth, self.bridge = store, auth, bridge
         self.local_enabled = local_enabled
@@ -242,8 +261,10 @@ class CalendarSync:
             if state["revision"] != body["revision"]:
                 raise BridgeError("retry")
             event = remove_appointment(state["data"] or {}, eid)
-            link = c.execute("""SELECT calendar,marker FROM cm_calendar_links
+            link = c.execute("""SELECT calendar,marker,name FROM cm_calendar_links
                 WHERE company=? AND (icloud_owner IS NOT NULL)=?""", (cid, bool(self.icloud))).fetchone()
+            if link and self.bridge is shared_test_bridge and link[2] != TEST_CALENDAR_NAME:
+                link = None
             if link and (self.local_enabled or self.icloud):
                 match = c.execute("SELECT native,external,base FROM cm_calendar_matches WHERE company=? AND event=?",
                                   (cid,eid)).fetchone()
@@ -332,10 +353,12 @@ class CalendarSync:
         if not self.icloud and not self.local_enabled:
             return
         with self.lock, closing(self.store.connect()) as c:
-            link = c.execute("""SELECT calendar,marker,icloud_owner,icloud_secret FROM cm_calendar_links
+            link = c.execute("""SELECT calendar,marker,icloud_owner,icloud_secret,name FROM cm_calendar_links
                 WHERE company=? AND enabled=1 AND (icloud_owner IS NOT NULL)=?""",
                 (cid, bool(self.icloud))).fetchone()
             if not link:
+                return
+            if self.bridge is shared_test_bridge and link[4] != TEST_CALENDAR_NAME:
                 return
             state = self.auth.read_state(self.store, cid)
             events = appointments(state["data"] or {})
@@ -439,7 +462,7 @@ class CalendarSync:
         if not self.icloud and not self.local_enabled:
             return
         def worker():
-            while not self.stop.wait(60):
+            while not self.stop.wait(self.POLL_SECONDS):
                 with closing(self.store.connect()) as c:
                     companies = c.execute("""SELECT company FROM cm_calendar_links
                         WHERE enabled=1 AND (icloud_owner IS NOT NULL)=?""", (bool(self.icloud),)).fetchall()
