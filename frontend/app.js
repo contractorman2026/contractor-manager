@@ -1383,6 +1383,7 @@ function contractAction(cid,action){const d=contracts().find(x=>x.id===cid);if(!
 function contractsList(c=null){const list=contracts().filter(d=>!c||d.clientId===c.id);return `<div class="panel scroll"><div class="top"><h3>${t('Contracts')}</h3><div class="row"><button onclick="chooseContract()">+ ${t('Create contract')}</button>${c?'':'<button class="secondary" onclick="go(\'ContractTemplate\')">'+t('Contract template')+'</button>'}</div></div><table><tr>${['Contract number','Project','Client','Total','Status'].map(k=>`<th>${t(k)}</th>`).join('')}<th></th></tr>${list.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(d.project)}</td><td>${esc(d.client)}</td><td>${usd(d.amount)}</td><td class="${d.status==='Signed'?'invoice-paid':d.status==='Cancelled'?'invoice-unpaid':'invoice-draft'}">${esc(t(d.status||''))}${statusReminderHTML('contract',d.status)}</td><td>${[['view','View'],...(['Signed','Cancelled'].includes(d.status)?[]:[['edit','Edit'],['sign','Mark as Signed'],['delete','Delete']]),['duplicate','Duplicate']].map(([a,l])=>`<button class="${a==='delete'?'danger delete-control':'secondary'}" aria-label="${esc(t(l))}" data-id="${esc(d.id)}" onclick="contractAction(this.dataset.id,'${a}')">${a==='delete'?deleteControlContent(t(l)):t(l)}</button>`).join(' ')}</td></tr>`).join('')||`<tr><td colspan="6">${t('No records')}</td></tr>`}</table></div>`}
 
 Object.assign(dict,{'Projects':'Проекты','New project':'Новый проект','Edit project':'Редактировать проект','Planned':'Запланирован','In Progress':'В работе','On Hold':'Приостановлен','Completed':'Завершён','Project details':'Информация о проекте','Link documents':'Привязать документы','Unassigned':'Не привязано','Unassigned records':'Непривязанные записи','No project':'Без проекта','Project budget':'Согласованная стоимость','Project receipts':'Получено по проекту','Project remaining':'Осталось получить','Project costs':'Фактические материалы','Cash less materials':'Получено за вычетом материалов','Projected less materials':'Стоимость за вычетом текущих материалов','A signed contract replaces its accepted estimate. Drafts are excluded. Labor, future costs and taxes are not included.':'Подписанный договор заменяет стоимость связанной принятой сметы. Черновики не учитываются. Показатели не включают труд, будущие расходы и налоги.','Choose project':'Выберите проект','Delete project?':'Удалить проект?','Project has linked records':'Сначала отвяжите документы и расходы.','Tasks':'Задачи','Add task':'Добавить задачу','Task name':'Название задачи','Project notes':'Заметки по проекту','Assign':'Привязать','Project documents':'Документы проекта','Material expenses':'Расходы на материалы','Invalid project':'Укажите клиента, название и корректные даты.','Client cannot be changed':'Клиента проекта нельзя изменить после создания.','Linked through estimate':'Привязано через смету','Back to projects':'К списку проектов','Project assignment':'Привязка к проекту','Open project':'Открыть проект','All projects':'Все проекты','Project status':'Статус проекта','Unassigned documents remain in the client card.':'Непривязанные документы остаются в карточке клиента.','Multiple signed contracts for one estimate — review required.':'Несколько подписанных договоров для одной сметы — проверьте данные.'});
+const projectSelections=new Map();
 let activeProject=null, projectFilter='', projectTab='Overview';
 const projects=()=>db.projects||(db.projects=[]);
 function projectOwner(p){return db.clients.find(c=>c.id===p.clientId)}
@@ -1587,14 +1588,16 @@ let fileCategory='',fileFrom='',fileTo='',filePage=0,projectFileRows=[];
 function projectFileURL(pid,fid=''){return '/api/v1/projects/'+encodeURIComponent(pid)+'/files'+(fid?'/'+encodeURIComponent(fid):'')}
 function projectFileHeaders(){return {'X-FoxFix':'local','X-Company-Id':ownerProfile.companyId}}
 function fileCategoryOptions(kind,selected,all=false){return (all?['',...(kind==='photo'?projectPhotoCategories:projectDocCategories)]:(kind==='photo'?projectPhotoCategories:projectDocCategories)).map(k=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${t(k||'All categories')}</option>`).join('')}
-function projectFiles(p,kind){
+function projectFiles(p,kind,docs){
  try{
   const r=new XMLHttpRequest();r.open('GET',projectFileURL(p.id),false);for(const [k,v] of Object.entries(projectFileHeaders()))r.setRequestHeader(k,v);r.send();if(r.status!==200)throw Error();
-  projectFileRows=JSON.parse(r.responseText).items.filter(f=>f.kind===kind);
+  const items=JSON.parse(r.responseText).items;
+  docs.fileCounts=projectFileCounts(items);
+  projectFileRows=items.filter(f=>f.kind===kind);
  }catch{return `<div class="panel" role="alert">${t('Files unavailable')}</div>`}
  const rows=projectFileRows.filter(f=>(!fileCategory||f.category===fileCategory)&&(!fileFrom||f.created.slice(0,10)>=fileFrom)&&(!fileTo||f.created.slice(0,10)<=fileTo));
  const count=24;filePage=Math.max(0,Math.min(filePage,Math.ceil(rows.length/count)-1));
- return `<div class="panel">${kind==='document'?`<div class="row project-linked-documents">${['Estimates','Contracts','Invoices','Expenses'].map(k=>`<button class="secondary" onclick="projectTab='${k}';projectCard()">${t(k)}</button>`).join('')}</div>`:''}<div class="top"><div class="row"><button onclick="projectFileDialog('${kind}')">+ ${t(kind==='photo'?'Add photos':'Add documents')}</button>${kind==='photo'?`<button class="secondary" onclick="projectFileDialog('photo',true)">${t('Take photo')}</button>`:''}</div><div class="row"><select aria-label="${t('Category')}" onchange="fileCategory=this.value;filePage=0;projectCard()">${fileCategoryOptions(kind,fileCategory,true)}</select><label>${t('From')}<input type="date" value="${esc(fileFrom)}" onchange="fileFrom=this.value;filePage=0;projectCard()"></label><label>${t('To')}<input type="date" value="${esc(fileTo)}" onchange="fileTo=this.value;filePage=0;projectCard()"></label></div></div><div class="${kind==='photo'?'project-gallery':'project-file-list'}">${rows.slice(filePage*count,(filePage+1)*count).map(f=>`<article class="project-file">${f.mime.startsWith('image/')?`<button class="project-photo-preview" data-id="${esc(f.id)}" onclick="previewProjectFile(this.dataset.id)" aria-label="${esc(f.name)}"><img data-project-thumb="${esc(f.id)}" alt="${esc(f.description||f.name)}" loading="lazy"></button>`:''}<strong>${esc(f.name)}</strong><small>${esc(t(f.category))} · ${esc(new Date(f.created).toLocaleDateString(lang))}</small>${f.description?`<p>${esc(f.description)}</p>`:''}<div class="row">${f.mime==='application/pdf'||f.mime.startsWith('image/')?`<button class="secondary" data-id="${esc(f.id)}" onclick="previewProjectFile(this.dataset.id)">${t('View')}</button>`:''}<button class="secondary" data-id="${esc(f.id)}" onclick="downloadProjectFile(this.dataset.id)">${t('Download')}</button><button class="secondary" data-id="${esc(f.id)}" onclick="editProjectFile(this.dataset.id)">${t('Edit')}</button><button class="secondary client-delete-button" data-id="${esc(f.id)}" onclick="deleteProjectFile(this.dataset.id)">${t('Delete')}</button></div></article>`).join('')||`<p class="muted">${t('No records')}</p>`}</div>${rows.length>count?`<div class="row"><button class="secondary" ${filePage===0?'disabled':''} onclick="filePage--;projectCard()">←</button><span>${filePage+1} / ${Math.ceil(rows.length/count)}</span><button class="secondary" ${(filePage+1)*count>=rows.length?'disabled':''} onclick="filePage++;projectCard()">→</button></div>`:''}</div>`;
+ return `<div class="panel">${kind==='document'?`<div class="row project-linked-documents">${['Estimates','Contracts','Invoices','Expenses'].map(k=>`<button class="secondary" onclick="switchProjectSection('${k}')">${t(k)}</button>`).join('')}</div>`:''}<div class="top"><div class="row"><button onclick="projectFileDialog('${kind}')">+ ${t(kind==='photo'?'Add photos':'Add documents')}</button>${kind==='photo'?`<button class="secondary" onclick="projectFileDialog('photo',true)">${t('Take photo')}</button>`:''}</div><div class="row"><select aria-label="${t('Category')}" onchange="fileCategory=this.value;filePage=0;projectCard()">${fileCategoryOptions(kind,fileCategory,true)}</select><label>${t('From')}<input type="date" value="${esc(fileFrom)}" onchange="fileFrom=this.value;filePage=0;projectCard()"></label><label>${t('To')}<input type="date" value="${esc(fileTo)}" onchange="fileTo=this.value;filePage=0;projectCard()"></label></div></div><div class="${kind==='photo'?'project-gallery':'project-file-list'}">${rows.slice(filePage*count,(filePage+1)*count).map(f=>`<article class="project-file">${f.mime.startsWith('image/')?`<button class="project-photo-preview" data-id="${esc(f.id)}" onclick="previewProjectFile(this.dataset.id)" aria-label="${esc(f.name)}"><img data-project-thumb="${esc(f.id)}" alt="${esc(f.description||f.name)}" loading="lazy"></button>`:''}<strong>${esc(f.name)}</strong><small>${esc(t(f.category))} · ${esc(new Date(f.created).toLocaleDateString(lang))}</small>${f.description?`<p>${esc(f.description)}</p>`:''}<div class="row">${f.mime==='application/pdf'||f.mime.startsWith('image/')?`<button class="secondary" data-id="${esc(f.id)}" onclick="previewProjectFile(this.dataset.id)">${t('View')}</button>`:''}<button class="secondary" data-id="${esc(f.id)}" onclick="downloadProjectFile(this.dataset.id)">${t('Download')}</button><button class="secondary" data-id="${esc(f.id)}" onclick="editProjectFile(this.dataset.id)">${t('Edit')}</button><button class="secondary client-delete-button" data-id="${esc(f.id)}" onclick="deleteProjectFile(this.dataset.id)">${t('Delete')}</button></div></article>`).join('')||`<p class="muted">${t('No records')}</p>`}</div>${rows.length>count?`<div class="row"><button class="secondary" ${filePage===0?'disabled':''} onclick="filePage--;projectCard()">←</button><span>${filePage+1} / ${Math.ceil(rows.length/count)}</span><button class="secondary" ${(filePage+1)*count>=rows.length?'disabled':''} onclick="filePage++;projectCard()">→</button></div>`:''}</div>`;
 }
 async function loadProjectThumbnails(pid){
  const headers=projectFileHeaders();
@@ -1755,20 +1758,57 @@ function mobileCreate(){
 function projectGroups(team){
  return {Overview:[],Finances:['Estimates','Invoices','Expenses','Change Orders'],Work:['Tasks','Schedule',...(team?['Team']:[])],Files:['Contracts','Photos','Documents'],More:['Notes','Activity Log','Link documents']};
 }
+function resolveProjectSection(groups,key,selection){
+ const group=Object.keys(groups).find(k=>k===key||groups[k].includes(key))||'Overview';
+ const tabs=groups[group];
+ if(!tabs.length)return {group,tab:'Overview'};
+ const preferred=key===group?selection[group]:key;
+ const tab=tabs.includes(preferred)?preferred:tabs[0];
+ selection[group]=tab;
+ return {group,tab};
+}
+function revealProjectTab(){
+ const strip=document.querySelector('.project-subtabs');
+ const active=strip?.querySelector('[aria-current]');
+ if(!active)return;
+ const offset=active.getBoundingClientRect().left-strip.getBoundingClientRect().left;
+ if(offset<0||offset+active.offsetWidth>strip.clientWidth)
+  strip.scrollLeft+=offset+(active.offsetWidth-strip.clientWidth)/2;
+}
 function switchProjectSection(key){
- if(projectTab!==key){fileCategory='';fileFrom='';fileTo='';filePage=0}
+ const parent=Object.keys(projectGroups(ownerProfile.teamEnabled)).includes(key);
+ const previous=projectTab;
  projectTab=key;
  projectCard();
- const tab=document.querySelector('.project-sections [aria-current]');
+ const tab=document.querySelector((parent?'.project-sections':'.project-subtabs')+' [aria-current]');
  tab?.focus({preventScroll:true});
  if(tab && tab.getBoundingClientRect().top<0)tab.scrollIntoView({block:'start'});
+ if(previous!==projectTab)document.querySelector('.project-content')?.classList.add('project-enter');
+}
+function projectFileCounts(items){
+ return {Photos:items.filter(f=>f.kind==='photo').length,Documents:items.filter(f=>f.kind==='document').length};
+}
+async function fillProjectFileCounts(pid,strip){
+ try{
+  const response=await fetch(projectFileURL(pid),{headers:projectFileHeaders()});
+  if(!response.ok)return;
+  const counts=projectFileCounts((await response.json()).items);
+  if(!strip.isConnected)return;
+  for(const key of ['Photos','Documents']){
+   const badge=strip.querySelector('[data-count="'+key+'"]');
+   badge.textContent=counts[key];badge.hidden=false;
+  }
+  revealProjectTab();
+ }catch{/* Optional counts should never block the contracts view. */}
 }
 function projectNavigation(groups,group,p,d){
- const counts={Estimates:d.es.length,Invoices:d.ins.length,Contracts:d.cs.length,Expenses:d.xs.length,'Change Orders':changeOrders(p).length,Tasks:projectProgress(p).total,Notes:p.internalNotes?.length||0};
+ const counts={Estimates:d.es.length,Invoices:d.ins.length,Contracts:d.cs.length,Expenses:d.xs.length,'Change Orders':changeOrders(p).length,Tasks:projectProgress(p).total,Notes:p.internalNotes?.length||0,...d.fileCounts};
  const nav=`<div class="project-sections" role="group" aria-label="${t('Project sections')}">${Object.keys(groups).map(k=>`<button ${group===k?'aria-current="true"':''} onclick="switchProjectSection('${k}')">${t(k)}</button>`).join('')}</div>`;
  if(group==='Overview')return nav;
- if(projectTab!==group)return nav+`<button class="project-up" onclick="switchProjectSection('${group}')">‹ ${t(group)}</button> <strong>${t(projectTab)}</strong>`;
- return nav+`<div class="panel project-choices">${groups[group].map(key=>`<button onclick="switchProjectSection('${key}')"><span>${t(key)}</span>${counts[key]!=null?`<small>${counts[key]}</small>`:''}<span aria-hidden="true">›</span></button>`).join('')}</div>`;
+ const short={ru:{'Change Orders':'Допработы',Photos:'Фото','Activity Log':'История','Link documents':'Привязка'},es:{'Change Orders':'Cambios','Activity Log':'Historial','Link documents':'Vincular'},en:{'Activity Log':'History','Link documents':'Link'}}[lang]||{};
+ return nav+`<div class="project-subtabs" role="group" aria-label="${esc(t(group))}">${groups[group].map(key=>
+  `<button type="button" ${projectTab===key?'aria-current="true"':''} title="${esc(t(key))}" onclick="switchProjectSection('${key}')">${esc(short[key]||t(key))}<small data-count="${key}" ${counts[key]==null?'hidden':''}>${counts[key]??''}</small></button>`
+ ).join('')}</div>`;
 }
 function projectActionMenu(){
  const dlg=foxDialog('Project actions',`<div class="project-quick-actions">
@@ -1796,21 +1836,34 @@ function projectTimeline(p){
 }
 function projectCard(){const restore=projectQuickContext?.pid===activeProject?projectQuickContext:null;if(restore){projectQuickContext=null;projectTab=restore.tab}let n;try{n=loadProjectFinancials(activeProject)}catch{n=null}const p=projects().find(x=>x.id===activeProject);if(!p||!projectOwner(p)){projectBack();return}const c=projectOwner(p),d=projectDocs(p);
  const groups=projectGroups(ownerProfile.teamEnabled);
- const group=Object.keys(groups).find(k=>k===projectTab||groups[k].includes(projectTab))||'Overview';
- if(group==='Overview')projectTab='Overview';
- const assign=(kind,x)=>(kind==='contract'&&x.status==='Signed'||x.changeOrderId)?'':assignmentSource(x)&&(kind!=='invoice'||assignmentSource(x).projectId)?`<small>${t('Linked through estimate')}</small>`:`<button class="secondary" data-id="${esc(x.id)}" onclick="projectAssign('${kind}',this.dataset.id)">${t('Assign')}</button>`;const row=(x,kind,amount,actions)=>`<tr><td>${esc(x.number||x.description||x.project||'—')}</td><td>${kind==='estimate'?estimateStatusHTML(x.status):`<span>${esc(t(kind==='invoice'?invStatus(x):x.status||''))}</span>${kind==='expense'?'':statusReminderHTML(kind,kind==='invoice'?invStatus(x):x.status)}`}</td><td>${usd(amount)}</td><td>${actions} ${assign(kind,x)}</td></tr>`;const table=(rows)=>`<div class="scroll"><table><tr><th>${t('Description')}</th><th>${t('Status')}</th><th>${t('Amount')}</th><th></th></tr>${rows.join('')||`<tr><td colspan="4">${t('No records')}</td></tr>`}</table></div>`;let body='';if(projectTab==='Overview'){body=projectProgressHTML(p)+projectTimeline(p)}else if(projectTab===group){body=''}else if(projectTab==='Tasks'){body=projectTasks(p)}else if(projectTab==='Estimates'){
- body=`<div class="panel scroll"><div class="top"><h3>${t('Estimates')}</h3>
+ const selectionKey=JSON.stringify([ownerProfile.companyId,p.id]);
+ const selection=projectSelections.get(selectionKey)||{};
+ const {group,tab}=resolveProjectSection(groups,projectTab,selection);
+ projectSelections.set(selectionKey,selection);
+ const previous=$('app').querySelector('.project-content');
+ const sameProject=previous?.dataset.pid===String(p.id);
+ const expanded=sameProject&&$('app').querySelector('.metrics-toggle')?.getAttribute('aria-expanded')==='true';
+ if(!sameProject||previous.dataset.tab!==tab){fileCategory='';fileFrom='';fileTo='';filePage=0}
+ projectTab=tab;
+ const assign=(kind,x)=>(kind==='contract'&&x.status==='Signed'||x.changeOrderId)?'':assignmentSource(x)&&(kind!=='invoice'||assignmentSource(x).projectId)?`<small>${t('Linked through estimate')}</small>`:`<button class="secondary" data-id="${esc(x.id)}" onclick="projectAssign('${kind}',this.dataset.id)">${t('Assign')}</button>`;const row=(x,kind,amount,actions)=>`<tr><td>${esc(x.number||x.description||x.project||'—')}</td><td>${kind==='estimate'?estimateStatusHTML(x.status):`<span>${esc(t(kind==='invoice'?invStatus(x):x.status||''))}</span>${kind==='expense'?'':statusReminderHTML(kind,kind==='invoice'?invStatus(x):x.status)}`}</td><td>${usd(amount)}</td><td>${actions} ${assign(kind,x)}</td></tr>`;const table=(rows)=>`<div class="scroll"><table><tr><th>${t('Description')}</th><th>${t('Status')}</th><th>${t('Amount')}</th><th></th></tr>${rows.join('')||`<tr><td colspan="4">${t('No records')}</td></tr>`}</table></div>`;let body='';if(projectTab==='Overview'){body=projectProgressHTML(p)+projectTimeline(p)}else if(projectTab==='Tasks'){body=projectTasks(p)}else if(projectTab==='Estimates'){
+ body=`<div class="panel scroll"><div class="top">
   <div class="row"><button class="secondary" onclick="projectAttachExisting('estimate')">${esc(projectLinkText('estimate'))}</button><button onclick="projectCreateEstimate()">${t('+ New estimate')}</button></div></div>
   ${estimateRecordTable(d.es,estimate=>assign('estimate',estimate))}</div>`;
 }else if(projectTab==='Invoices'){
- body=`<div class="panel scroll"><div class="top"><h3>${t('Invoices')}</h3>
+ body=`<div class="panel scroll"><div class="top">
   <div class="row"><button class="secondary" onclick="projectAttachExisting('invoice')">${esc(projectLinkText('invoice'))}</button><button onclick="projectCreateInvoice()">+ ${t('New invoice')}</button></div></div>
   ${invoiceRecordTable(d.ins,false,invoice=>assign('invoice',invoice))}</div>`;
-}else if(projectTab==='Contracts'){body=`<div class="panel">${table(d.cs.map(x=>row(x,'contract',+x.amount,`<button data-id="${esc(x.id)}" onclick="contractAction(this.dataset.id,'view')">${t('View')}</button>`)))}</div>`}else if(projectTab==='Expenses'){body=`<div class="panel"><button onclick="expenseDialog()">+ ${t('Add expense')}</button>${expenseTable(d.xs)}</div>`}else if(projectTab==='Change Orders'){body=changeOrderList(p)}else if(projectTab==='Schedule'){body=projectCalendar(p)}else if(projectTab==='Photos'||projectTab==='Documents'){body=projectFiles(p,projectTab==='Photos'?'photo':'document')}else if(projectTab==='Notes'){body=projectNotes(p)}else if(projectTab==='Activity Log'){body='<div id="projectActivityBody">'+projectActivity(p)+'</div>'}else if(projectTab==='Team'){body='<div class="panel" id="projectTeamPanel"></div>'}else{body=`<div class="panel"><p>${t('Unassigned documents remain in the client card.')}</p>${[['Estimates','estimate',db.estimates],['Invoices','invoice',db.invoices],['Contracts','contract',contracts()],['Expenses','expense',c.expenses||[]]].map(([label,kind,arr])=>`<h3>${t(label)}</h3>${table(arr.filter(x=>(kind==='expense'||belongs(x,c.id))&&!projectOf(x)).map(x=>row(x,kind,kind==='estimate'?sum(x):kind==='invoice'?dollars(invoiceAmount(x)):+x.amount,'')))}`).join('')}</div>`}
+}else if(projectTab==='Contracts'){body=`<div class="panel">${table(d.cs.map(x=>row(x,'contract',+x.amount,`<button data-id="${esc(x.id)}" onclick="contractAction(this.dataset.id,'view')">${t('View')}</button>`)))}</div>`}else if(projectTab==='Expenses'){body=`<div class="panel"><button onclick="expenseDialog()">+ ${t('Add expense')}</button>${expenseTable(d.xs)}</div>`}else if(projectTab==='Change Orders'){body=changeOrderList(p)}else if(projectTab==='Schedule'){body=projectCalendar(p)||`<div class="panel">${t('No records')}</div>`}else if(projectTab==='Photos'||projectTab==='Documents'){body=projectFiles(p,projectTab==='Photos'?'photo':'document',d)}else if(projectTab==='Notes'){body=projectNotes(p)}else if(projectTab==='Activity Log'){body='<div id="projectActivityBody">'+projectActivity(p)+'</div>'}else if(projectTab==='Team'){body='<div class="panel" id="projectTeamPanel"></div>'}else{body=`<div class="panel"><p>${t('Unassigned documents remain in the client card.')}</p>${[['Estimates','estimate',db.estimates],['Invoices','invoice',db.invoices],['Contracts','contract',contracts()],['Expenses','expense',c.expenses||[]]].map(([label,kind,arr])=>`<h3>${t(label)}</h3>${table(arr.filter(x=>(kind==='expense'||belongs(x,c.id))&&!projectOf(x)).map(x=>row(x,kind,kind==='estimate'?sum(x):kind==='invoice'?dollars(invoiceAmount(x)):+x.amount,'')))}`).join('')}</div>`}
  $('app').innerHTML=`${projectHeader(p,c)}${statusReminderHTML('project',p.status)}
  ${projectFinancialPanel(n)}
  ${statusAttentionSummary({estimates:d.es,invoices:d.ins,contracts:d.cs,changes:changeOrders(p),projects:[p]},false)}
- ${projectNavigation(groups,group,p,d)}${body}`;
+ ${projectNavigation(groups,group,p,d)}<div class="project-content" data-pid="${esc(p.id)}" data-tab="${projectTab}">${body}</div>`;
+ if(expanded){
+  const button=$('app').querySelector('.metrics-toggle');
+  if(button)toggleProjectMetrics(button);
+ }
+ revealProjectTab();
+ if(projectTab==='Contracts')fillProjectFileCounts(p.id,$('app').querySelector('.project-subtabs'));
  if(projectTab==='Team')renderProjectTeam(p.id);if(['Photos','Documents'].includes(projectTab))loadProjectThumbnails(p.id);if(restore)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll))}
 
 

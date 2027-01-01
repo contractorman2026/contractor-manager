@@ -856,7 +856,7 @@ button.secondary.client-delete-button {
 /* Project overview and grouped navigation */
 .project-tools,.project-title,.project-contact { display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap }
 .project-tools { gap:8px;margin-bottom:12px }
-.project-back,.project-up,.project-contact button,.project-choices button,.project-sections button {
+.project-back,.project-contact button,.project-sections button {
   color:var(--ink);background:transparent;padding:0;min-height:44px;font-size:14px;font-weight:600;line-height:1.35;
 }
 .project-back { margin-right:auto;color:var(--sub) }
@@ -876,7 +876,7 @@ button.secondary.client-delete-button {
 .project-money dl>div+div { border-left:1px solid var(--line) }
 .project-money dt,.project-timeline small { color:var(--sub);font-size:14px;line-height:1.3 }
 .project-money dd { margin:6px 0 0;font-size:clamp(19px,2vw,28px);font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums }
-.project-money .project-breakdown>div,.project-choices button+button { border-top:1px solid var(--line) }
+.project-money .project-breakdown>div { border-top:1px solid var(--line) }
 .project-money .project-breakdown>div { padding-block:13px }
 .project-money dl>div:nth-child(4n+1) { border-left:0 }
 .project-money .project-breakdown dd { font-size:18px }
@@ -899,17 +899,31 @@ button.secondary.client-delete-button {
 .project-sections { display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:16px }
 .project-sections button { color:var(--sub);padding:0 8px;border-radius:0;font-size:15px;border-bottom:3px solid transparent;min-height:48px }
 .project-sections button[aria-current] { color:var(--ink);border-color:var(--accent) }
-.project-choices.panel { padding:0 16px }
-.project-choices button { display:flex;align-items:center;gap:14px;width:100%;min-height:56px;border-radius:0;font-size:15px;text-align:left }
-.project-choices span:first-child { margin-right:auto }
-.project-choices small { background:var(--soft);border-radius:16px;padding:4px 10px }
-.project-choices span:last-child { font-size:22px;color:var(--sub) }
-.project-up { margin-right:12px;color:var(--sub);font-size:15px }
+.project-subtabs {
+ display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:thin;
+ padding:4px 1px;margin:-6px 0 10px;overscroll-behavior-x:contain;
+}
+.project-subtabs button {
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;
+ padding:8px 14px;border-radius:22px;white-space:nowrap;font-size:14px;
+ background:var(--paper);color:var(--ink);border:1px solid var(--line);
+}
+.project-subtabs button[aria-current] { background:var(--ink);border-color:var(--ink);color:var(--paper) }
+.project-subtabs button:focus-visible { outline-offset:-3px }
+.project-subtabs small { padding:2px 6px;font-size:12px;border-radius:12px;font-variant-numeric:tabular-nums;background:var(--soft);color:var(--ink) }
+.project-subtabs button[aria-current] small { background:transparent;border:1px solid currentColor;color:inherit;padding:1px 5px }
+@media (max-width:750px),(pointer:coarse) {
+ .project-subtabs button { min-height:44px;font-size:13px;padding-inline:11px }
+}
+@media (prefers-reduced-motion:no-preference) {
+ .project-enter { animation:project-enter 150ms ease-out }
+ @keyframes project-enter { from { opacity:.55;transform:translateY(3px) } to { opacity:1;transform:none } }
+}
 .project-timeline p { white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0 }
 .project-dates { display:flex;flex-wrap:wrap;gap:16px 36px }
 .project-dates small { margin-bottom:4px;opacity:1 }
 @media (hover:hover) {
- .project-choices button:hover,.project-sections button:hover { background:var(--soft);color:var(--ink) }
+ .project-subtabs button:not([aria-current]):hover,.project-sections button:hover { background:var(--soft);color:var(--ink) }
 }
 @media(max-width:1050px) {
  .project-money dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
