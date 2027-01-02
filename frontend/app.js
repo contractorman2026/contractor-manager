@@ -1751,6 +1751,7 @@ function mobileCreate(){
  if(page==='ProjectCard'){projectQuickAction();return}
  const cid=page==='ClientCard'?activeClient:'';
  const options=[
+  [businessLedger.addLabel(),()=>{go('Expenses');businessLedger.add()}],
   ['+ Add client',()=>{go('Clients');clientFormDialog()}],
   ['New project',()=>projectForm('',cid)],
   ['Create estimate',()=>{activeProject=null;activeClient=cid||null;newEstimate()}],

@@ -174,7 +174,7 @@ body{background:var(--canvas);color:var(--ink)} main{padding:clamp(18px,3vw,42px
     z-index: 20;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.16fr) minmax(0, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     padding: 4px max(2px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
     background: var(--paper);
@@ -944,9 +944,9 @@ button.secondary.client-delete-button {
  .project-sections { margin-bottom:8px }
  #workspace-bottom-nav { left:0;right:0;bottom:0;overflow:visible;margin:0 }
  #workspace-bottom-nav button { margin:0;width:100% }
- #workspace-bottom-nav button span { max-width:100%;font-size:clamp(9px,2.6vw,11px);letter-spacing:-.15px;white-space:nowrap }
+ #workspace-bottom-nav button span { max-width:100%;font-size:clamp(10px,3vw,12px);white-space:nowrap }
  #workspace-bottom-nav button[data-destination=Create] { overflow:visible;color:var(--ink) }
- #workspace-bottom-nav [data-destination=Create] svg { position:absolute;left:50%;transform:translateX(-50%);top:-12px;width:clamp(40px,11vw,44px);height:clamp(40px,11vw,44px);padding:10px;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 0 0 4px var(--paper),0 4px 12px #0002 }
+ #workspace-bottom-nav [data-destination=Create] svg { position:absolute;left:50%;transform:translateX(-50%);top:-14px;width:46px;height:46px;padding:10px;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 0 0 4px var(--paper),0 4px 12px #0002 }
  #workspace-bottom-nav [data-destination=Create] span { margin-top:30px }
  .project-quick-actions button { min-height:44px }
 }

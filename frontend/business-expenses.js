@@ -179,5 +179,5 @@ const businessLedger=(()=>{
    return key==='edit'?edit(x):remove(x);
   });
  }
- return {render,nextDate};
+ return {render,nextDate,addLabel:()=>tr('add'),add:()=>edit()};
 })();
