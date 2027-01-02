@@ -500,6 +500,50 @@ class ContactApiTests(unittest.TestCase):
             self.assertEqual(device.put(endpoint,headers=key,json=data).json(),saved.json())
             self.assertEqual(device.get(base).json()["items"],[])
 
+    def test_business_expense_isolation_receipts_and_export(self):
+        from io import BytesIO
+        from uuid import uuid4
+        from zipfile import ZipFile
+        eid="biz-"+str(uuid4())
+        record=dict(id=eid,date="2026-12-20",amountCents=12055,category="custom:Shop",
+                    method="credit",vendor="=SUM(A1)",description="Synthetic",repeat="monthly")
+        self.data.update(projects=[{"id":"p","clientId":"same"}],businessCategories=["Shop"])
+        self.data["clients"][0]["expenses"]=[dict(id="supply",amount="10.11",projectId="p")]
+        def save(rows,revision=1):
+            return self.owner.put("/api/state",headers=self.legacy,
+                json=dict(revision=revision,data=self.data|{"businessExpenses":rows}))
+        for invalid in [dict(date="2026-02-30"),dict(amountCents=0),dict(amountCents=1.5),
+                        dict(category="unknown"),dict(projectId="p"),dict(repeat="daily")]:
+            self.assertEqual(save([record|invalid]).status_code,400)
+        self.assertEqual(save([record,record]).status_code,400)
+        save([record]).raise_for_status()
+        self.assertEqual(save([]).status_code,409)
+        self.assertEqual(Store(self.path).read()["data"]["businessExpenses"],[record])
+        report="/api/v1/reports/actual-costs"
+        self.assertEqual(self.owner.get(report,headers=self.legacy).json()["totalCents"],13066)
+        self.assertEqual(self.owner.get(report+"?projectId=p",headers=self.legacy).json()["totalCents"],1011)
+        url="/api/v1/expenses/"+eid+"/receipt"
+        self.owner.put(url+"?revision=2",headers=self.legacy|{"Content-Type":"application/pdf"},
+                       content=b"%PDF-1.4 synthetic").raise_for_status()
+        save([record|dict(amountCents=5900)],2).raise_for_status()
+        self.owner.get(url,headers=self.legacy).raise_for_status()
+        response=self.owner.post("/api/v1/expenses/export",headers=self.legacy,
+            json=dict(revision=3,header=["Column"]*9,selected=[[eid,"Business","Shop","Card"]]))
+        response.raise_for_status()
+        with ZipFile(BytesIO(response.content)) as archive:
+            sheet=archive.read("xl/worksheets/expenses.xml")
+            self.assertIn(b"<v>59.00</v>",sheet)
+            self.assertIn(b"<t>=SUM(A1)</t>",sheet)
+            self.assertNotIn(b"10.11",sheet)
+        other=self.owner.post("/api/v1/companies",headers=self.legacy,json={"name":"Other"}).json()["id"]
+        self.owner.post("/api/v1/companies/switch",headers=self.legacy,json={"id":other}).raise_for_status()
+        headers={"X-Company-Id":other}
+        self.assertEqual(self.owner.get(report,headers=headers).json()["totalCents"],0)
+        self.assertEqual(self.owner.get(url,headers=headers).status_code,404)
+        self.owner.post("/api/v1/companies/switch",headers=headers,json={"id":"legacy"}).raise_for_status()
+        save([],3).raise_for_status()
+        self.assertEqual(self.owner.get(url,headers=self.legacy).status_code,404)
+
     def test_expenses_legacy_and_exact_report(self):
         from uuid import uuid4
         self.data["clients"][0]["expenses"]=[{"id":"old","amount":0.10}]

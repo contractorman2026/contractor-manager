@@ -36,6 +36,10 @@ if(!state){
  fails=true;ctx.refreshDashboardData();assert.equal(ctx.db,db);
  assert.match(ctx.dashboardCashChart(),/Displayed amounts may be outdated/);
  fails=false;ctx.refreshDashboardData();assert.doesNotMatch(ctx.dashboardCashChart(),/Displayed amounts may be outdated/);
+ db.businessExpenses=[{date:'2026-12-10',amountCents:5015},{date:'2026-12-31',amountCents:100}];
+ const cash=ctx.dashboardCashChart();
+ assert.match(cash,/data-month="2026-12"[\s\S]*?data-spent="\$450.00"[\s\S]*?data-business="\$50.15" data-net="\$5,049.85"/);
+ assert.match(cash,/Expenses dated after today: <b>\$21.00/);
  const clientCard=app.slice(app.indexOf('function clientCard()'),app.indexOf('function editCardInfo()'));
  assert.doesNotMatch(clientCard,/All active quotes|Estimated material costs/);
  assert.match(clientCard,/Actual expenses/);

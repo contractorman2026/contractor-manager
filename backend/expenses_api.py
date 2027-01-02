@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import Field
 
 from .api_common import Revision, Text, find_record, save_workspace
+from .business_expenses import expense_sheet
 from .materials import EXPENSE_CATEGORIES, material_rows, load_materials
 
 
@@ -40,7 +41,8 @@ def expenses_router(store, auth):
             raise HTTPException(409,"Workspace changed; reload")
         data = json.loads(row[1])
         load_materials(conn,company,row[0],data)
-        return find_record([x for c in data.get("clients",[]) for x in c.get("expenses",[])],eid,"Expense")
+        records = [x for c in data.get("clients",[]) for x in c.get("expenses",[])]
+        return find_record(records + data.get("businessExpenses",[]),eid,"Expense")
 
     receipt_extensions = {"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png"}
 
@@ -111,6 +113,31 @@ def expenses_router(store, auth):
                 yield dict(id=eid,clientId=cid,projectId=pid,category=category,amountCents=cents,
                            date=expense.get("date"),description=expense.get("description") or "")
 
+    @router.post("/expenses/export")
+    def export_expenses(request: Request, body: dict):
+        state = workspace(request, body.get("revision"))
+        data = state["data"] or {}
+        header, selected = body.get("header"), body.get("selected")
+        if (not isinstance(header,list) or len(header)!=9 or not isinstance(selected,list)
+                or any(not isinstance(v,str) or len(v)>100 for v in header)):
+            raise HTTPException(422,"Invalid export")
+        clients = {str(c["id"]):c.get("name","") for c in data.get("clients",[])}
+        projects = {str(p["id"]):p.get("name","") for p in data.get("projects",[])}
+        expenses = {x["id"]:x for x in items(request,state,None)}
+        expenses.update({x["id"]:x for x in data.get("businessExpenses",[])})
+        rows = [header]
+        for entry in selected:
+            if not isinstance(entry,list) or len(entry)!=4 or any(not isinstance(v,str) or len(v)>300 for v in entry):
+                raise HTTPException(422,"Invalid row")
+            eid,kind,category,method = entry
+            x = expenses.pop(eid,None)
+            if x is None:
+                raise HTTPException(409,"Reload expenses")
+            rows.append([x.get("date") or "",kind,category,clients.get(str(x.get("clientId")),"") or "",
+                         projects.get(str(x.get("projectId")),"") or "",x.get("description") or "",
+                         x.get("vendor",""),method,x["amountCents"]])
+        return Response(expense_sheet(rows),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
     @router.get("/expenses")
     def list_expenses(request:Request, projectId:str | None = None):
         state = workspace(request)
@@ -122,7 +149,14 @@ def expenses_router(store, auth):
         categories = {key:0 for key in sorted(EXPENSE_CATEGORIES)}
         for expense in items(request,state,projectId):
             categories[expense["category"]] += expense["amountCents"]
-        return {"revision":state["revision"],"totalCents":sum(categories.values()),"categoryCents":categories}
+        client_total = sum(categories.values())
+        if projectId is None:
+            for expense in (state["data"] or {}).get("businessExpenses", []):
+                key = "business:" + expense["category"]
+                categories[key] = categories.get(key, 0) + expense["amountCents"]
+        total = sum(categories.values())
+        return {"revision":state["revision"],"totalCents":total,"categoryCents":categories,
+                "clientCents":client_total,"businessCents":total-client_total}
 
     @router.put("/expenses/{eid}")
     def put_expense(eid:str, body:ExpenseDetails, request:Request):

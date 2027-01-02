@@ -4,6 +4,7 @@ from contextlib import closing
 from copy import deepcopy
 from .materials import load_materials, material_rows, migrated_revision, write_materials
 from .calendar_sync import appointments
+from .business_expenses import validate_overhead
 from .history import validate_history
 from .change_orders import validate_changes
 COLLECTIONS=('clients','estimates','invoices','prices','contracts','projects')
@@ -13,6 +14,7 @@ def validate(data):
     if not isinstance(data,dict) or any(not isinstance(data.get(k),list) for k in REQUIRED): raise ValueError('Invalid collections')
     for k in COLLECTIONS:
         if k in data and (not isinstance(data[k],list) or any(not isinstance(x,dict) for x in data[k])): raise ValueError('Invalid '+k)
+    validate_overhead(data)
     appointments(data)
     validate_changes(data)
     encode(data)
@@ -62,7 +64,7 @@ class Store:
             if assigned:
                 result["materialIds"] = assigned
         if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cm_expense_receipts'").fetchone():
-            retained = {row[1] for _,_,row in rows}
+            retained = {row[1] for _,_,row in rows} | {x["id"] for x in data.get("businessExpenses", [])}
             for (eid,) in connection.execute("SELECT expense_id FROM cm_expense_receipts WHERE company_id=?",(company_id,)).fetchall():
                 if eid not in retained:
                     connection.execute("DELETE FROM cm_expense_receipts WHERE company_id=? AND expense_id=?",(company_id,eid))

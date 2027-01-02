@@ -950,3 +950,40 @@ button.secondary.client-delete-button {
  #workspace-bottom-nav [data-destination=Create] span { margin-top:30px }
  .project-quick-actions button { min-height:44px }
 }
+
+/* Company expenses */
+.ledger-tabs,.ledger .top,.ledger .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ledger-tabs{margin:20px 0 12px}
+.ledger button,.ledger-fields label,.ledger .metric{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.ledger-filters,.ledger-fields,.ledger-summary{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ledger-filters{align-items:end;grid-template-columns:1fr 1fr 1.4fr auto}
+.ledger-filters label,.ledger-fields label{min-width:0}
+.ledger-fields label[hidden]{display:none}
+.ledger-fields input,.ledger-filters input,.ledger-fields select,.ledger-filters select{min-width:0;width:100%;margin-top:5px}
+.ledger-wide{grid-column:1/-1}
+#ledgerError,.ledger [role=alert]{color:var(--danger)}
+.ledger-summary{margin:20px 0;padding-top:18px;border-top:1px solid var(--line);grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.ledger-bars{max-height:195px;overflow:auto}
+.ledger-bars>div{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;font-size:14px;padding:5px 0;overflow-wrap:anywhere}
+.ledger-bars meter{width:100%;height:16px}
+.ledger-bars meter::-webkit-meter-optimum-value{background:var(--accent)}
+.ledger-table small{display:block;color:var(--sub);margin-top:5px}
+.ledger-table td{overflow-wrap:anywhere}
+.dashboard-cash .cash-business{--cash-series:#9154cf}
+[data-theme=dark] .dashboard-cash .cash-business{--cash-series:#ce9dff}
+.dashboard-cash-plot polyline.cash-business{stroke-dasharray:2 4}
+.dashboard-cash-legend .cash-business::before{border-top-style:dotted}
+.dashboard-cash-points.cash-business span{transform:rotate(45deg)}
+.dashboard-cash-summary dl{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1050px){
+ .ledger-filters,.dashboard-cash-summary dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-cash-summary dl>:last-child{grid-column:auto}
+ .ledger-summary{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:540px){
+ .ledger-fields{grid-template-columns:minmax(0,1fr)}
+ .ledger-tabs button,.ledger .top>.row button{flex:auto}
+ .ledger .panel{padding:12px}
+ .ledger-filters{gap:8px}
+ .ledger-filters input{padding:7px;font-size:14px}
+}

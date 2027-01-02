@@ -15,7 +15,7 @@ if(payload && result.materialIds){
  }
 }
 if(method==='GET' && result.data){trackAppointmentVersions(result.data,result.appointmentVersions);projectFinanceCache={revision:result.revision,company:ownerProfile.companyId,items:result.projectFinancials||{}};}
-return result}try{const r=api('GET');revision=r.revision;db=r.data||{...structuredClone(seed),clients:[]};if(!db.company){const legacy={name:'Fox-Fix Remodel and Repair LLC',license:'PA201015',website:'foxfixremodel.com',color:'#e77827',documentLanguage:'en'};for(const k of ['estimates','invoices','contracts'])for(const d of db[k]||[])if(!d.companySnapshot)d.companySnapshot=structuredClone(legacy);db.company={...baseCompany(),...(ownerProfile.companyId==='legacy'&&r.data&&/fox.fix/i.test(ownerProfile.company)?{license:legacy.license,website:legacy.website}: {})};revision=api('PUT',{revision,data:db}).revision}}catch(e){document.getElementById('app').textContent='Database unavailable / База данных недоступна. Запустите приложение через Start Fox-Fix.command.';throw e}let page='Dashboard',draft=null;const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),usd=n=>Number(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'}),id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),save=()=>{try{revision=api('PUT',{revision,data:db}).revision}catch(e){alert('SAVE FAILED / ДАННЫЕ НЕ СОХРАНЕНЫ. Export backup / Скачайте резервную копию. '+e.message);throw e}},sum=d=>d.items.reduce((s,x)=>s+(+x.qty||0)*(+x.rate||0),0)+materialsTotal(d)-(enabled(d,'discount')?(+d.discount||0):0)+(d.charges||[]).reduce((s,x)=>s+(+x.amount||0),0);function go(p){if(['Dashboard','Clients','Projects','Calendar','Price Book','Estimates','Invoices','Contracts','Settings','ClientCard'].includes(p))projectQuickContext=null;if(p==='Dashboard')refreshDashboardData();if(['Dashboard','Clients','Calendar','Price Book','Projects','Estimates','Invoices','Contracts'].includes(p)){activeClient=null;activeProject=null;}if(p==='ClientCard')activeProject=null;page=p;render()}function render(){document.documentElement.lang=lang; $('workspaceLanguage').value=lang;$('workspaceLanguage').setAttribute('aria-label',t('Language'));$('workspaceLanguage').previousElementSibling.textContent=t('Language');refreshCompanySwitcher(); $('nav').innerHTML=['Dashboard','Clients','Projects','Calendar','Price Book'].map(p=>`<button data-workspace-page="${p}" class="${(page===p||(p==='Projects'&&page==='ProjectCard')||(p==='Clients'&&['ClientCard','Editor','InvoiceEditor','ContractEditor'].includes(page)))?'active':''}" onclick="go('${p}')">${t(p)}</button>`).join('')+`<div class="nav-docs"><small>${t('Client documents')}</small><button data-workspace-page="Estimates" class="${page==='Estimates'?'active':''}" onclick="activeClient=null;go('Estimates')">${t('Estimates')}</button><button data-workspace-page="Invoices" class="${page==='Invoices'?'active':''}" onclick="activeClient=null;go('Invoices')">${t('Invoices')}</button><button data-workspace-page="Contracts" class="${page==='Contracts'?'active':''}" onclick="activeClient=null;go('Contracts')">${t('Contracts')}</button></div>`;updateBrand();let a=$('app');if(page==='Calendar'){renderCalendar();return}if(page==='Settings'){companySettings();return}if(page==='Dashboard'){a.innerHTML=`<div class="top"><h1>${t("Business overview")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><p class="muted">${t("Your private local workspace")}</p><div class="grid">${[['Clients',db.clients.length],['Estimates',db.estimates.length],['Quoted value',usd(db.estimates.reduce((s,d)=>s+sum(d),0))],['Invoices',db.invoices.length]].map(([n,v])=>`<div class="panel"><div class="muted">${t(n)}</div><div class="metric">${v}</div></div>`).join('')}</div>${statusAttentionSummary()}${dashboardCashChart()}`}else if(page==='Clients'){a.innerHTML=`<div class="top"><h1>${t("Clients")}</h1><button id="openClientForm" type="button" aria-haspopup="dialog" onclick="clientFormDialog()">${t("+ Add client")}</button></div><div class="panel"><label for="clientSearch">${t("Search clients")}</label><div class="client-search"><input id="clientSearch" type="search" autocomplete="off" placeholder="${t("Search by name, phone, email or address")}" value="${esc(clientSearch)}" oninput="clientSearch=this.value;renderClientResults()"><button class="secondary" onclick="clearClientSearch()">${t("Clear")}</button></div><div class="row" style="margin-bottom:12px"><button class="secondary" onclick="addDemoClients()">${t("Add 10 demo clients")}</button><button class="secondary" onclick="removeDemoClients()">${t("Remove demo clients")}</button></div><p class="muted" id="clientCount" aria-live="polite">${clientCountText()}</p><div class="scroll"><table class="clients-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">${t("Name")}</th><th scope="col">${t("Email")}</th><th scope="col">${t("Phone")}</th><th scope="col">${t("Address")}</th><th scope="col"></th></tr></thead><tbody id="clientResults" role="rowgroup">${clientRows()}</tbody></table></div></div>`}else if(page==='Price Book'){a.innerHTML=`<h1>${t("Price Book")}</h1><p class="muted">${t("Starter rates are examples \u2014 adjust to your actual pricing.")}</p><div class="panel scroll"><table><tr><th>${t("Service")}</th><th>${t("Unit")}</th><th>${t("Rate ($)")}</th><th></th></tr>${db.prices.map((p,i)=>`<tr>${['name','unit','rate'].map(k=>`<td><input ${k==='rate'?'type="number" min="0" step=".01"':''} value="${esc(p[k])}" onchange="editPriceField(${i},'${k}',this)"></td>`).join('')}<td><button class="danger" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}" onclick="confirmPriceRemoval(${i})">${trashIcon()}</button></td></tr>`).join('')}</table><p><button onclick="savePriceChange('POST',null,{name:t('New service'),unit:'job',rateCents:0})">${t("+ Add service")}</button></p></div>`}else if(page==='Estimates'){a.innerHTML=`<div class="top"><h1>${t("Estimates")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><div class="panel scroll">${estimateListTable()}</div>`}else if(page==='Invoices')invoicesPage();else if(page==='Projects')a.innerHTML=projectList();else if(page==='ProjectCard')projectCard();else if(page==='ClientCard')clientCard();else if(page==='InvoiceEditor')invoiceEditor();else if(page==='Editor')editor();else if(page==='Contracts')a.innerHTML=contractsList();else if(page==='ContractEditor')contractEditor();else if(page==='ContractTemplate')contractTemplate()}
+return result}try{const r=api('GET');revision=r.revision;db=r.data||{...structuredClone(seed),clients:[]};if(!db.company){const legacy={name:'Fox-Fix Remodel and Repair LLC',license:'PA201015',website:'foxfixremodel.com',color:'#e77827',documentLanguage:'en'};for(const k of ['estimates','invoices','contracts'])for(const d of db[k]||[])if(!d.companySnapshot)d.companySnapshot=structuredClone(legacy);db.company={...baseCompany(),...(ownerProfile.companyId==='legacy'&&r.data&&/fox.fix/i.test(ownerProfile.company)?{license:legacy.license,website:legacy.website}: {})};revision=api('PUT',{revision,data:db}).revision}}catch(e){document.getElementById('app').textContent='Database unavailable / База данных недоступна. Запустите приложение через Start Fox-Fix.command.';throw e}let page='Dashboard',draft=null;const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),usd=n=>Number(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'}),id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),save=()=>{try{revision=api('PUT',{revision,data:db}).revision}catch(e){alert('SAVE FAILED / ДАННЫЕ НЕ СОХРАНЕНЫ. Export backup / Скачайте резервную копию. '+e.message);throw e}},sum=d=>d.items.reduce((s,x)=>s+(+x.qty||0)*(+x.rate||0),0)+materialsTotal(d)-(enabled(d,'discount')?(+d.discount||0):0)+(d.charges||[]).reduce((s,x)=>s+(+x.amount||0),0);function go(p){if(['Dashboard','Clients','Projects','Calendar','Expenses','Price Book','Estimates','Invoices','Contracts','Settings','ClientCard'].includes(p))projectQuickContext=null;if(p==='Dashboard'||p==='Expenses')refreshDashboardData();if(['Dashboard','Clients','Calendar','Expenses','Price Book','Projects','Estimates','Invoices','Contracts'].includes(p)){activeClient=null;activeProject=null;}if(p==='ClientCard')activeProject=null;page=p;render()}function render(){document.documentElement.lang=lang; $('workspaceLanguage').value=lang;$('workspaceLanguage').setAttribute('aria-label',t('Language'));$('workspaceLanguage').previousElementSibling.textContent=t('Language');refreshCompanySwitcher(); $('nav').innerHTML=['Dashboard','Clients','Projects','Calendar','Expenses','Price Book'].map(p=>`<button data-workspace-page="${p}" class="${(page===p||(p==='Projects'&&page==='ProjectCard')||(p==='Clients'&&['ClientCard','Editor','InvoiceEditor','ContractEditor'].includes(page)))?'active':''}" onclick="go('${p}')">${t(p)}</button>`).join('')+`<div class="nav-docs"><small>${t('Client documents')}</small><button data-workspace-page="Estimates" class="${page==='Estimates'?'active':''}" onclick="activeClient=null;go('Estimates')">${t('Estimates')}</button><button data-workspace-page="Invoices" class="${page==='Invoices'?'active':''}" onclick="activeClient=null;go('Invoices')">${t('Invoices')}</button><button data-workspace-page="Contracts" class="${page==='Contracts'?'active':''}" onclick="activeClient=null;go('Contracts')">${t('Contracts')}</button></div>`;updateBrand();let a=$('app');if(page==='Expenses'){businessLedger.render();return}if(page==='Calendar'){renderCalendar();return}if(page==='Settings'){companySettings();return}if(page==='Dashboard'){a.innerHTML=`<div class="top"><h1>${t("Business overview")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><p class="muted">${t("Your private local workspace")}</p><div class="grid">${[['Clients',db.clients.length],['Estimates',db.estimates.length],['Quoted value',usd(db.estimates.reduce((s,d)=>s+sum(d),0))],['Invoices',db.invoices.length]].map(([n,v])=>`<div class="panel"><div class="muted">${t(n)}</div><div class="metric">${v}</div></div>`).join('')}</div>${statusAttentionSummary()}${dashboardCashChart()}`}else if(page==='Clients'){a.innerHTML=`<div class="top"><h1>${t("Clients")}</h1><button id="openClientForm" type="button" aria-haspopup="dialog" onclick="clientFormDialog()">${t("+ Add client")}</button></div><div class="panel"><label for="clientSearch">${t("Search clients")}</label><div class="client-search"><input id="clientSearch" type="search" autocomplete="off" placeholder="${t("Search by name, phone, email or address")}" value="${esc(clientSearch)}" oninput="clientSearch=this.value;renderClientResults()"><button class="secondary" onclick="clearClientSearch()">${t("Clear")}</button></div><div class="row" style="margin-bottom:12px"><button class="secondary" onclick="addDemoClients()">${t("Add 10 demo clients")}</button><button class="secondary" onclick="removeDemoClients()">${t("Remove demo clients")}</button></div><p class="muted" id="clientCount" aria-live="polite">${clientCountText()}</p><div class="scroll"><table class="clients-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">${t("Name")}</th><th scope="col">${t("Email")}</th><th scope="col">${t("Phone")}</th><th scope="col">${t("Address")}</th><th scope="col"></th></tr></thead><tbody id="clientResults" role="rowgroup">${clientRows()}</tbody></table></div></div>`}else if(page==='Price Book'){a.innerHTML=`<h1>${t("Price Book")}</h1><p class="muted">${t("Starter rates are examples \u2014 adjust to your actual pricing.")}</p><div class="panel scroll"><table><tr><th>${t("Service")}</th><th>${t("Unit")}</th><th>${t("Rate ($)")}</th><th></th></tr>${db.prices.map((p,i)=>`<tr>${['name','unit','rate'].map(k=>`<td><input ${k==='rate'?'type="number" min="0" step=".01"':''} value="${esc(p[k])}" onchange="editPriceField(${i},'${k}',this)"></td>`).join('')}<td><button class="danger" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}" onclick="confirmPriceRemoval(${i})">${trashIcon()}</button></td></tr>`).join('')}</table><p><button onclick="savePriceChange('POST',null,{name:t('New service'),unit:'job',rateCents:0})">${t("+ Add service")}</button></p></div>`}else if(page==='Estimates'){a.innerHTML=`<div class="top"><h1>${t("Estimates")}</h1><button onclick="newEstimate()">${t("+ New estimate")}</button></div><div class="panel scroll">${estimateListTable()}</div>`}else if(page==='Invoices')invoicesPage();else if(page==='Projects')a.innerHTML=projectList();else if(page==='ProjectCard')projectCard();else if(page==='ClientCard')clientCard();else if(page==='InvoiceEditor')invoiceEditor();else if(page==='Editor')editor();else if(page==='Contracts')a.innerHTML=contractsList();else if(page==='ContractEditor')contractEditor();else if(page==='ContractTemplate')contractTemplate()}
 function addDemoClients(){for(const c of demoClients)if(!db.clients.some(x=>x.id===c.id))db.clients.push(structuredClone(c));save();renderClientResults()}function removeDemoClients(){if(!confirm(t('Remove only demo clients?')))return;db.clients=db.clients.filter(c=>!c.demo||projects().some(p=>p.clientId===c.id));save();renderClientResults()}function matchingClients(){const q=clientSearch.trim().toLowerCase();const digits=q.replace(/\D/g,'');const phoneQuery=digits.length>0&&/^[+\d\s().-]+$/.test(q);return db.clients.map((c,i)=>({c,i})).filter(({c})=>!q||['name','email','phone','address'].some(k=>String(c[k]??'').toLowerCase().includes(q))||(phoneQuery&&String(c.phone??'').replace(/\D/g,'').includes(digits)))}function clientCountText(){return `${t('Showing')} ${matchingClients().length} ${t('of')} ${db.clients.length}`}function clientRows(){
  const matches=matchingClients();
  if(!matches.length)return `<tr role="row"><td role="cell" colspan="5" class="muted">${t('No clients found')}</td></tr>`;
@@ -525,9 +525,9 @@ function cashChartDate(value){
 }
 function dashboardCashChart() {
  const copy={
-  en:{title:'Cash flow',period:'Last six months through today',received:'Payments received',spent:'Recorded expenses',net:'Receipts less expenses',undated:'Entries without a valid date are excluded.',other:'Expenses outside the displayed period',future:'Expenses dated after today',missing:'Expenses without a valid date',refresh:'Could not refresh data. Displayed amounts may be outdated.',retry:'Retry'},
-  es:{title:'Flujo de caja',period:'Últimos seis meses hasta hoy',received:'Pagos recibidos',spent:'Gastos registrados',net:'Cobros menos gastos',undated:'Se excluyen los registros sin fecha válida.',other:'Gastos fuera del período mostrado',future:'Gastos con fecha posterior a hoy',missing:'Gastos sin fecha válida',refresh:'No se pudieron actualizar los datos. Los importes pueden estar desactualizados.',retry:'Reintentar'},
-  ru:{title:'Движение денег',period:'Последние шесть месяцев по сегодня',received:'Поступления',spent:'Учтённые расходы',net:'Поступления минус расходы',undated:'Записи без корректной даты в график не входят.',other:'Расходы за пределами шести месяцев',future:'Расходы с будущей датой',missing:'Расходы без корректной даты',refresh:'Не удалось обновить данные. Показанные суммы могут быть неактуальны.',retry:'Повторить'}
+  en:{title:'Cash flow',period:'Last six months through today',received:'Payments received',spent:'Client & project expenses',business:'Business expenses',net:'Receipts less expenses',undated:'Entries without a valid date are excluded.',other:'Expenses outside the displayed period',future:'Expenses dated after today',missing:'Expenses without a valid date',refresh:'Could not refresh data. Displayed amounts may be outdated.',retry:'Retry'},
+  es:{title:'Flujo de caja',period:'Últimos seis meses hasta hoy',received:'Pagos recibidos',spent:'Clientes y proyectos',business:'Gastos de empresa',net:'Cobros menos gastos',undated:'Se excluyen los registros sin fecha válida.',other:'Gastos fuera del período mostrado',future:'Gastos con fecha posterior a hoy',missing:'Gastos sin fecha válida',refresh:'No se pudieron actualizar los datos. Los importes pueden estar desactualizados.',retry:'Reintentar'},
+  ru:{title:'Движение денег',period:'Последние шесть месяцев по сегодня',received:'Поступления',spent:'Клиенты и проекты',business:'Расходы компании',net:'Поступления минус расходы',undated:'Записи без корректной даты в график не входят.',other:'Расходы за пределами шести месяцев',future:'Расходы с будущей датой',missing:'Расходы без корректной даты',refresh:'Не удалось обновить данные. Показанные суммы могут быть неактуальны.',retry:'Повторить'}
  }[lang];
  const now=new Date();
  const asOf=today();
@@ -538,21 +538,21 @@ function dashboardCashChart() {
  for(let offset=5;offset>=0;offset--){
   const date=new Date(now.getFullYear(),now.getMonth()-offset,1);
   const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
-  months.set(key,{key,label:shortMonth.format(date),fullLabel:fullMonth.format(date),received:0,spent:0});
+  months.set(key,{key,label:shortMonth.format(date),fullLabel:fullMonth.format(date),received:0,spent:0,business:0});
  }
  let hasUndated=false;
  const excludedExpenses={other:0,future:0,missing:0};
  function record(entry,series) {
-  const amount=cents(entry.amount);
+  const amount=series==='business'?entry.amountCents:cents(entry.amount);
   if(!Number.isSafeInteger(amount)||amount<=0)return;
   if(!cashChartDate(entry.date)){
    hasUndated=true;
-   if(series==='spent')excludedExpenses.missing+=amount;
+   if(series!=='received')excludedExpenses.missing+=amount;
    return;
   }
   const month=months.get(entry.date.slice(0,7));
-  if(entry.date>asOf){if(series==='spent')excludedExpenses.future+=amount;return;}
-  if(!month){if(series==='spent')excludedExpenses.other+=amount;return;}
+  if(entry.date>asOf){if(series!=='received')excludedExpenses.future+=amount;return;}
+  if(!month){if(series!=='received')excludedExpenses.other+=amount;return;}
   month[series]+=amount;
  }
  for(const invoice of db.invoices){
@@ -562,9 +562,10 @@ function dashboardCashChart() {
   for(const expense of client.expenses||[])record(expense,'spent');
  }
 
+ for(const expense of db.businessExpenses||[])record(expense,'business');
  const values=[...months.values()];
  const selected=months.get(dashboardMonthKey)||values.at(-1);
- const max=Math.max(100,...values.map(({received,spent})=>Math.max(received,spent)));
+ const max=Math.max(100,...values.map(({received,spent,business})=>Math.max(received,spent,business)));
  const magnitude=10**Math.floor(Math.log10(max/4));
  const step=Math.ceil(max/4/magnitude)*magnitude;
  const ceiling=step*4;
@@ -574,13 +575,13 @@ function dashboardCashChart() {
  const wire=points=>points.map(point=>point.join(',')).join(' ');
  const dots=points=>points.map(([x,y])=>`<span style="left:${x}%;top:${y}%"></span>`).join('');
  const amount=(month,key)=>usd(dollars(month[key]));
- const difference=month=>usd(dollars(month.received-month.spent));
+ const difference=month=>usd(dollars(month.received-month.spent-month.business));
  return `<section class="panel dashboard-cash" aria-labelledby="dashboard-cash-title">
   <h2 id="dashboard-cash-title">${copy.title}</h2>
   <p class="muted">${copy.period}</p>
   ${dashboardRefreshFailed?`<p role="status" class="status-reminder">${copy.refresh} <button class="secondary" onclick="go('Dashboard')">${copy.retry}</button></p>`:''}
   <div class="dashboard-cash-legend">
-   <span class="cash-received">${copy.received}</span><span class="cash-spent">${copy.spent}</span>
+   <span class="cash-received">${copy.received}</span><span class="cash-spent">${copy.spent}</span><span class="cash-business">${copy.business}</span>
   </div>
   <div class="dashboard-cash-chart">
    <div class="dashboard-cash-scale" aria-hidden="true">${[4,3,2,1,0].map(n=>`<span>${esc(axisMoney.format(dollars(step*n)))}</span>`).join('')}</div>
@@ -588,21 +589,24 @@ function dashboardCashChart() {
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
      <polyline class="cash-received" points="${wire(receivedPoints)}" vector-effect="non-scaling-stroke"></polyline>
      <polyline class="cash-spent" points="${wire(spentPoints)}" vector-effect="non-scaling-stroke"></polyline>
+     <polyline class="cash-business" points="${wire(points('business'))}" vector-effect="non-scaling-stroke"></polyline>
     </svg>
     <div class="dashboard-cash-points cash-received">${dots(receivedPoints)}</div>
+    <div class="dashboard-cash-points cash-business">${dots(points('business'))}</div>
     <div class="dashboard-cash-points cash-spent">${dots(spentPoints)}</div>
    </div>
    <div class="dashboard-cash-months">${values.map((month,i)=>`<button type="button" class="secondary"
     aria-pressed="${month===selected}" aria-label="${esc(month.fullLabel)}"
     data-month="${month.key}" data-label="${esc(month.fullLabel)}" data-x="${receivedPoints[i][0]}"
     data-received="${esc(amount(month,'received'))}" data-spent="${esc(amount(month,'spent'))}"
-    data-net="${esc(difference(month))}" onclick="selectDashboardMonth(this)">${esc(month.label)}</button>`).join('')}</div>
+    data-business="${esc(amount(month,'business'))}" data-net="${esc(difference(month))}" onclick="selectDashboardMonth(this)">${esc(month.label)}</button>`).join('')}</div>
   </div>
   <div class="dashboard-cash-summary" aria-live="polite">
    <h3 data-summary-month>${esc(selected.fullLabel)}</h3>
    <dl>
     <div><dt>${copy.received}</dt><dd data-summary-received>${esc(amount(selected,'received'))}</dd></div>
     <div><dt>${copy.spent}</dt><dd data-summary-spent>${esc(amount(selected,'spent'))}</dd></div>
+    <div><dt>${copy.business}</dt><dd data-summary-business>${esc(amount(selected,'business'))}</dd></div>
     <div><dt>${copy.net}</dt><dd data-summary-net>${esc(difference(selected))}</dd></div>
    </dl>
   </div>
@@ -612,7 +616,7 @@ function dashboardCashChart() {
 }
 function selectDashboardMonth(button) {
  const chart=button.closest('.dashboard-cash');
- const {month,label,x,received,spent,net}=button.dataset;
+ const {month,label,x,received,spent,business,net}=button.dataset;
  dashboardMonthKey=month;
  chart.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed','false');
  button.setAttribute('aria-pressed','true');
@@ -620,6 +624,7 @@ function selectDashboardMonth(button) {
  chart.querySelector('[data-summary-month]').textContent=label;
  chart.querySelector('[data-summary-received]').textContent=received;
  chart.querySelector('[data-summary-spent]').textContent=spent;
+ chart.querySelector('[data-summary-business]').textContent=business;
  chart.querySelector('[data-summary-net]').textContent=net;
 }
 function received(d){return paymentList(d).reduce((s,p)=>s+(p.voidedAt?0:cents(p.amount)),0)}
@@ -1070,7 +1075,7 @@ function expenseDialog(expenseId) {
  if(expenseId && !old)return;
  foxDialog(old?'Edit expense':'Add expense',expenseFields(client,old||{projectId:activeProject},'dialogExpense'),'Save changes',()=>{
   if(!storeExpense(client,$('foxDialog'),old,expected))return false;
-  if(activeProject)projectCard();else clientCard();
+  if(page==='Expenses')businessLedger.render();else if(activeProject)projectCard();else clientCard();
   return true;
  });
 }
@@ -1084,7 +1089,7 @@ function removeExpense(expenseId){
  const body = `<p><strong>${esc(usd(expense.amount))} · ${esc(category)}</strong></p>${details?`<p>${details}</p>`:''}`;
  foxDialog('Remove expense?',body,'Delete',()=>{
   if(!writeResource('DELETE','expenses/'+encodeURIComponent(expenseId),{},expected))return false;
-  if(activeProject)projectCard();else clientCard();
+  if(page==='Expenses')businessLedger.render();else if(activeProject)projectCard();else clientCard();
   return true;
  },true);
 }
