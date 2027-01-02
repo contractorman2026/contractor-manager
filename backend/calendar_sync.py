@@ -1,4 +1,4 @@
-"""Synchronize appointments between a company workspace and its Apple calendar."""
+"""Synchronize a company workspace with its selected calendar."""
 import hashlib
 import json
 import platform
@@ -309,9 +309,27 @@ class CalendarSync:
         # Run inside the write transaction so concurrent tabs cannot replace a link.
         workspace = cid.removeprefix(GOOGLE_PREFIX)
         if c.execute("""SELECT 1 FROM cm_calendar_links WHERE enabled=1
-                        AND company IN (?,?) AND (company<>? OR calendar<>?)""",
-                     (workspace, GOOGLE_PREFIX + workspace, cid, calendar)).fetchone():
+                        AND company IN (?,?) AND (? IS NULL OR company<>? OR calendar<>?)""",
+                     (workspace, GOOGLE_PREFIX + workspace, calendar, cid, calendar)).fetchone():
             raise BridgeError("already_connected")
+
+    def create_calendar(self, cid, body):
+        source, title = body.get("sourceID"), body.get("title")
+        if not isinstance(source, str) or not source or len(source)>512 or not isinstance(title, str):
+            raise BridgeError("invalid")
+        title = title.strip()
+        if not title or len(title)>80 or not title.isprintable():
+            raise BridgeError("invalid")
+        with self.lock, closing(self.store.connect()) as c:
+            self.check_active_calendar(c, cid, None)
+            command = {"google":cid.startswith(GOOGLE_PREFIX)}
+            sources = apple_bridge(dict(command, action="sources"))
+            if not any(row["id"] == source for row in sources):
+                raise BridgeError("unavailable")
+            created = apple_bridge(dict(command, action="create", sourceID=source, title=title))
+            if len(created)!=1 or not created[0].get("id"):
+                raise BridgeError("create_failed")
+            return created[0]
 
     def configure(self, cid, calendar):
         if self.icloud or not self.local_enabled:
@@ -532,7 +550,8 @@ def calendar_router(service, *, google=False):
 
     @router.get("/status")
     def status(request: Request):
-        return service.status(cid(request), verify=True)
+        return {**service.status(cid(request), verify=True),
+                "nativeMac": service.local_enabled and platform.system() == "Darwin"}
 
     @router.post("/calendars")
     def calendars(request: Request, body: dict | None = None):
@@ -542,6 +561,21 @@ def calendar_router(service, *, google=False):
             return service.bridge_for(cid(request))({"action":"authorize"})
         except BridgeError as e:
             raise HTTPException(503, str(e)) from None
+
+    if service.local_enabled and not service.icloud:
+        @router.post("/sources")
+        def sources(request: Request):
+            try:
+                return apple_bridge({"action":"sources", "google":google})
+            except BridgeError as e:
+                raise HTTPException(409, str(e)) from None
+
+        @router.post("/create")
+        def create(request: Request, body: dict):
+            try:
+                return service.create_calendar(cid(request), body)
+            except BridgeError as e:
+                raise HTTPException(409, str(e)) from None
 
     @router.post("/connection")
     def connection(request: Request, body: dict):

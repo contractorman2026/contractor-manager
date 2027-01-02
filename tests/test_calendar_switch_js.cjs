@@ -39,13 +39,22 @@ context.refreshCalendar=()=>{};
     await panels[index].buttons['.calendar-connect'].onclick();
     await dialog.confirm();
     await context.calendarStatus();
-    assert.deepEqual(panels.map(p=>p.id),[provider.toLowerCase()+'Connection']);
-    assert.doesNotMatch(panels[0].innerHTML,/calendar-switch|calendar-connect"/);
-    await panels[0].buttons['.calendar-disconnect'].onclick();
+    assert.deepEqual(panels.map(p=>p.id),['appleConnection','googleConnection']);
+    assert.match(panels[1-index].innerHTML,/One calendar per company|уже подключён/);
+    assert.match(panels[index].innerHTML,/cal-guide/);
+    assert.doesNotMatch(panels[1-index].innerHTML,/calendar-create|calendar-connect"/);
+    assert.doesNotMatch(panels[index].innerHTML,/calendar-switch|calendar-connect"/);
+    await panels[index].buttons['.calendar-disconnect'].onclick();
     assert.equal(active,provider);
     await dialog.confirm();
     await context.calendarStatus();
     assert.equal(panels.length,2);
+  }
+  context.ownerProfile.localCalendarAccess=false;
+  await context.calendarStatus();
+  for(const panel of panels){
+    assert.match(panel.innerHTML,/Windows.*Android/);
+    assert.doesNotMatch(panel.innerHTML,/calendar-create|calendar-connect"/);
   }
   console.log('Single active calendar UI logic passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -35,6 +35,8 @@ struct Request: Decodable {
     let calendar: String?
     let events: [Entry]?
     let google: Bool?
+    let sourceID: String?
+    let title: String?
 }
 struct ResultRow: Encodable {
     let id: String
@@ -50,6 +52,10 @@ struct DiscoveredEvent: Encodable {
 struct Deletion: Encodable {
     let id: String
     let deleted: Bool
+}
+struct CalendarSource: Encodable {
+    let id: String
+    let title: String
 }
 struct CalendarChoice: Encodable {
     let id: String
@@ -155,11 +161,35 @@ struct Bridge {
             let request = try JSONDecoder().decode(Request.self, from: FileHandle.standardInput.readDataToEndOfFile())
             if request.action == "version" { try emit(["version": "1"]); return }
             let store = EKEventStore()
-            if request.action == "authorize" && EKEventStore.authorizationStatus(for: .event) == .notDetermined {
+            if ["authorize","sources"].contains(request.action) && EKEventStore.authorizationStatus(for: .event) == .notDetermined {
                 guard try await store.requestFullAccessToEvents() else { throw BridgeError("permission") }
             }
             guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw BridgeError("permission") }
             let writable = store.calendars(for: .event).filter { $0.allowsContentModifications }
+            if ["sources","create"].contains(request.action) {
+                let sources = store.sources.filter { source in
+                    source.sourceType == .calDAV || (request.google != true && source.sourceType == .local)
+                }
+                if request.action == "sources" {
+                    try emit(sources.map { CalendarSource(id: $0.sourceIdentifier, title: $0.title) })
+                    return
+                }
+                guard let source = sources.first(where: { $0.sourceIdentifier == request.sourceID }),
+                      let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !title.isEmpty, title.count <= 80 else { throw BridgeError("invalid") }
+                if store.calendars(for: .event).contains(where: {
+                    $0.source.sourceIdentifier == source.sourceIdentifier &&
+                    $0.title.localizedCaseInsensitiveCompare(title) == .orderedSame
+                }) { throw BridgeError("duplicate_calendar") }
+                let created = EKCalendar(for: .event, eventStore: store)
+                created.source = source
+                created.title = title
+                do { try store.saveCalendar(created, commit: true) }
+                catch { throw BridgeError("create_failed") }
+                try emit([CalendarChoice(id: created.calendarIdentifier, title: created.title,
+                                         source: source.title, calDAV: source.sourceType == .calDAV)])
+                return
+            }
             if ["authorize","list"].contains(request.action) {
                 try emit(writable.map { CalendarChoice(id: $0.calendarIdentifier, title: $0.title, source: $0.source.title, calDAV: $0.source.sourceType == .calDAV) })
                 return

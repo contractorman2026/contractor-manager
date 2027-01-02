@@ -36,9 +36,14 @@ class GoogleCalendarTests(unittest.TestCase):
                    dict(id='a',title='Home'),
                    dict(id='private',title='Personal',calDAV=True),
                    dict(id='local',title='Work',calDAV=False)]
-        sent, deleted = [], []
+        sent, deleted, created = [], [], []
         visit = dict(title='Demo',start=1800000000,end=1800003600,address='Demo')
         def bridge(cmd):
+            if cmd['action']=='sources':
+                return [dict(id='gmail' if cmd['google'] else 'icloud', title='Demo')]
+            if cmd['action']=='create':
+                created.append(cmd)
+                return [dict(id='new',title=cmd['title'],source='Demo')]
             if cmd['action'] in ('authorize','list'):
                 return choices
             cal = cmd['calendar']
@@ -62,6 +67,16 @@ class GoogleCalendarTests(unittest.TestCase):
                 self.assertEqual(phone.post('/api/auth/login',json=account).status_code,200)
                 apple = '/api/calendar/'
                 google = apple+'google/'
+                for route,source in [(google,'gmail'),(apple,'icloud')]:
+                    payload = dict(sourceID=source,title='  Work calendar  ')
+                    self.assertEqual(phone.post(route+'create',json=payload).status_code,403)
+                    self.assertEqual(phone.post(route+'sources',json={}).status_code,403)
+                    self.assertEqual(mac.post(route+'sources',json={}).json()[0]['id'],source)
+                    for bad in [dict(title=' '),dict(title='X'*81),dict(sourceID='invalid')]:
+                        self.assertEqual(mac.post(route+'create',json={**payload,**bad}).status_code,409)
+                    self.assertEqual(mac.post(route+'create',json=payload).json()['title'],'Work calendar')
+                    self.assertFalse(mac.get(route+'status').json()['enabled'])
+                self.assertEqual([x['google'] for x in created],[True,False])
                 self.assertEqual(phone.get(google+'status').status_code,403)
                 self.assertEqual(phone.post(google+'connection',json={'calendar':'g'}).status_code,403)
                 self.assertEqual(mac.post(google+'calendars',json={}).json(),choices[::2])
@@ -72,6 +87,8 @@ class GoogleCalendarTests(unittest.TestCase):
                 self.assertEqual(phone.put('/api/v1/appointments/'+eid,json=dict(visit,revision=revision())).status_code,200)
                 for route, cal in [(apple,'a'),(google,'g')]:
                     if route==google:
+                        self.assertEqual(mac.post(google+'create',json=dict(sourceID='gmail',title='Busy')).status_code,409)
+                        self.assertEqual(len(created),2)
                         for data in [{'calendar':cal},{'calendar':cal,'switch':True}]:
                             self.assertEqual(mac.post(route+'connection',json=data).status_code,409)
                             self.assertTrue(mac.get(apple+'status').json()['enabled'])

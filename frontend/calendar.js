@@ -1,4 +1,26 @@
 const calendarLabels = {
+  'How to connect': ['Как подключить','Cómo conectar'],
+  'Create calendar': ['Создать календарь','Crear calendario'],
+  'Calendar name': ['Название календаря','Nombre del calendario'],
+  'Account': ['Учётная запись','Cuenta'],
+  'You will confirm sync separately.': ['Синхронизацию нужно будет подтвердить отдельно.','Confirmarás la sincronización por separado.'],
+  'Calendar created. Connect it now? Changes and deletions will sync both ways.': ['Календарь создан. Подключить его сейчас? Изменения и удаления будут синхронизироваться в обе стороны.','Calendario creado. ¿Conectarlo ahora? Los cambios y las eliminaciones se sincronizarán en ambos sentidos.'],
+  'No accounts found. Add an account in Calendar on your Mac.': ['Добавьте учётную запись в «Календарь» на Mac.','Añade una cuenta a Calendario en el Mac.'],
+  'This account already has a calendar with this name.': ['В этой учётной записи уже есть календарь с таким названием.','Esta cuenta ya tiene un calendario con ese nombre.'],
+  'Could not create a calendar. Check permissions or create it with the provider, then connect it here.': ['Не удалось создать календарь. Проверьте разрешения или создайте его в сервисе и подключите здесь.','No se pudo crear el calendario. Verifica los permisos o créalo con el proveedor y conéctalo aquí.'],
+  'Enter your Apple email and app-specific password, then choose a calendar.': ['Введите почту Apple и пароль приложения, затем выберите календарь.','Introduce tu correo de Apple y la contraseña de aplicación y elige un calendario.'],
+  'On the Mac, open System Settings → Internet Accounts → Google and enable Calendars.': ['На Mac откройте «Системные настройки» → «Учётные записи Интернета» → Google и включите «Календари».','En el Mac abre Ajustes del Sistema → Cuentas de Internet → Google y activa Calendarios.'],
+  'On the Mac, open Calendar and check that your iCloud or local calendar is visible.': ['На Mac откройте «Календарь» и проверьте, что виден iCloud или календарь «На моём Mac».','Abre Calendario en el Mac y comprueba que aparezca iCloud o un calendario local.'],
+  'On the host Mac, connect an existing calendar or create one. Allow full calendar access when prompted.': ['На основном Mac подключите существующий календарь или создайте новый. По запросу разрешите полный доступ к календарям.','En el Mac principal conecta un calendario o crea uno. Permite el acceso completo cuando se solicite.'],
+  'Select your Google account. Other CalDAV accounts may also appear.': ['Выберите аккаунт Google. В списке могут быть другие учётные записи CalDAV.','Selecciona tu cuenta de Google. También pueden aparecer otras cuentas CalDAV.'],
+  'Select the account and calendar. For sync across devices, choose iCloud.': ['Выберите аккаунт и календарь. Для синхронизации между устройствами Apple выберите iCloud.','Elige la cuenta y el calendario. Para sincronizar entre dispositivos Apple elige iCloud.'],
+  'Confirm the connection. Changes and deletions sync both ways. Keep the Mac and server running.': ['Подтвердите подключение. Изменения и удаления передаются в обе стороны. Для синхронизации Mac и сервер должны работать.','Confirma la conexión. Los cambios y las eliminaciones se sincronizan en ambos sentidos. Mantén el Mac y el servidor encendidos.'],
+  'Windows and Android: open the app at the same Mac address on trusted Wi-Fi and select the same company. Test data only.': ['На Windows и Android подключитесь к той же доверенной сети Wi-Fi. Откройте в браузере сетевой адрес приложения с Mac и выберите ту же компанию. Используйте только тестовые данные.','En Windows y Android abre en el navegador la dirección de red de la app del Mac en la misma red Wi-Fi de confianza. Selecciona la misma empresa. Solo datos de prueba.'],
+  'On Windows or Android, use the app through a Mac running the shared server.': ['На Windows или Android откройте приложение через общий сервер на Mac.','En Windows o Android usa la aplicación mediante el servidor compartido del Mac.'],
+  'Connect on the host Mac.': ['Подключение настраивается на основном Mac.','Configura la conexión en el Mac principal.'],
+  'One calendar per company.': ['У компании уже подключён другой календарь.','La empresa ya tiene otro calendario conectado.'],
+  'Not connected': ['Не подключён','Sin conectar'],
+  'Connect': ['Подключить','Conectar'],
   'Apple Account email': ['Электронная почта аккаунта Apple','Correo de la cuenta de Apple'],
   'App-specific password': ['Пароль приложения','Contraseña específica para apps'],
   'Generate an app-specific password in your Apple Account.': ['Создайте пароль приложения в аккаунте Apple.','Genere una contraseña específica para apps en su cuenta de Apple.'],
@@ -357,6 +379,8 @@ async function calendarAPI(path,body) {
   const data=await response.json();if(!response.ok)throw Error(data.detail||'failed');return data;
 }
 function calendarMessage(code) {
+  if(code==='duplicate_calendar')return t('This account already has a calendar with this name.');
+  if(code==='create_failed')return t('Could not create a calendar. Check permissions or create it with the provider, then connect it here.');
   if(code==='already_connected')return t('Disconnect the current calendar first.');
   if(code==='no_helper')return ({en:'Apple Calendar needs the macOS helper (macOS 14+). In the project folder run: sh native/calendar/build.sh. Restart the server and allow full calendar access when asked.',ru:'Для Apple Calendar нужен модуль macOS 14+. В папке проекта выполните: sh native/calendar/build.sh. Перезапустите сервер и разрешите полный доступ к календарю.',es:'Apple Calendar necesita el módulo de macOS 14+. En la carpeta del proyecto ejecute: sh native/calendar/build.sh. Reinicie el servidor y permita acceso completo al calendario.'})[lang];
   if(code==='icloud_credentials')return t('Check your Apple Account email and app-specific password.');
@@ -397,26 +421,84 @@ function disconnectCalendar(provider,prefix) {
     `<p>${t('Existing events will remain in both calendars.')}</p>`,
     'Disconnect',()=>calendarAction(prefix+'connection',{calendar:null}),true);
 }
-function renderCalendarConnection(host,provider,status) {
+function calendarGuide(provider,cloud=false) {
+  const google=provider==='Google';
+  const steps=cloud?['Generate an app-specific password in your Apple Account.','Enter your Apple email and app-specific password, then choose a calendar.']:[
+    google?'On the Mac, open System Settings → Internet Accounts → Google and enable Calendars.':'On the Mac, open Calendar and check that your iCloud or local calendar is visible.',
+    'On the host Mac, connect an existing calendar or create one. Allow full calendar access when prompted.',
+    google?'Select your Google account. Other CalDAV accounts may also appear.':'Select the account and calendar. For sync across devices, choose iCloud.',
+    'Confirm the connection. Changes and deletions sync both ways. Keep the Mac and server running.',
+    'Windows and Android: open the app at the same Mac address on trusted Wi-Fi and select the same company. Test data only.'
+  ];
+  return `<details class="cal-guide"><summary>${t('How to connect')}</summary><ol>${steps.map(step=>`<li>${esc(t(step))}</li>`).join('')}</ol>
+    ${!cloud&&ownerProfile.sharedMacCalendar&&typeof location!=='undefined'?`<p><strong>Windows / Android</strong><br><code>${esc(location.origin)}</code></p>`:''}
+    ${google?`<a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Google Calendar ↗</a>`:''}</details>`;
+}
+async function createExternalCalendar(provider) {
+  const prefix=provider==='Google'?'google/':'', company=ownerProfile.companyId;
+  try {
+    const sources=await calendarAPI(prefix+'sources',{});
+    if(page!=='Calendar'||company!==ownerProfile.companyId)return;
+    if(!sources.length){alert(t('No accounts found. Add an account in Calendar on your Mac.'));return;}
+    const dlg=foxDialog('Create calendar',`<form id="calendarCreateForm" class="cal-create-form">
+      <label>${provider} Calendar · ${t('Account')}
+        <select name="sourceID" required><option value="">—</option>${sources.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('')}</select>
+      </label>
+      ${prefix?`<small>${t('Select your Google account. Other CalDAV accounts may also appear.')}</small>`:''}
+      <label>${t('Calendar name')}<input name="title" required maxlength="80" autocomplete="off"></label>
+      <small>${t('You will confirm sync separately.')}</small>
+      <p id="calendarCreateError" role="alert" hidden></p></form>`,
+      'Create calendar',null,false,{form:'calendarCreateForm'});
+    const form=$('calendarCreateForm'), confirm=$('foxConfirm'), error=$('calendarCreateError');
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const title=form.elements.title.value.trim(), sourceID=form.elements.sourceID.value;
+      if(confirm.disabled||!sourceID||!title||company!==ownerProfile.companyId)return;
+      confirm.disabled=true;
+      error.hidden=true;
+      try {
+        const created=await calendarAPI(prefix+'create',{sourceID,title});
+        if(!dlg.open||page!=='Calendar'||company!==ownerProfile.companyId)return;
+        const label='Connect '+provider+' Calendar';
+        foxDialog(label,`<p><strong>${esc(created.source)} · ${esc(created.title)}</strong></p>
+          <p>${t('Calendar created. Connect it now? Changes and deletions will sync both ways.')}</p>`,
+          label,()=>company===ownerProfile.companyId&&calendarAction(prefix+'connection',{calendar:created.id}));
+      } catch(e) {
+        error.textContent=calendarMessage(e.message);
+        error.hidden=false;
+        confirm.disabled=false;
+      }
+    };
+  } catch(e){alert(calendarMessage(e.message));}
+}
+function renderCalendarConnection(host,provider,status,blocked=false) {
   const google=provider==='Google', prefix=google?'google/':'';
   const message=code=>calendarMessage(code).replaceAll('Apple',provider);
   try {
     if(!host.isConnected)return;
     const connected=status.connection==='connected', reconnect=status.connection==='reconnect';
     const settings=esc(t(provider+' Calendar settings'));
-    host.innerHTML=`<div class="top"><strong>${provider} Calendar</strong><div class="row">
-      ${connected?`<span class="calendar-connected" role="status">${t('Connected')}</span>`:''}
-      ${status.enabled?`<button type="button" class="secondary calendar-gear" aria-label="${settings}" title="${settings}">⚙</button>`:''}
-      </div></div>
-      ${status.name&&status.enabled?`<p class="muted">${esc(status.name)}</p>`:''}
-      ${status.enabled?`<p class="muted">${t('Last Synced')} · ${status.synced?esc(new Date(status.synced*1000).toLocaleString(lang)):'—'}</p>
-        <div class="form-actions">
-        <button type="button" class="secondary calendar-disconnect">${t('Disconnect')}</button></div>`:''}
-      ${status.connection==='disconnected'||reconnect?`
-        ${google?`<p class="muted">${t(googleSetup)}</p>`:''}
-        <div class="form-actions"><button type="button" class="calendar-connect">${t(reconnect?'Reconnect':'Connect '+provider+' Calendar')}</button></div>`:''}
-      ${status.connection==='unavailable'?`<p role="status">${t('Connection unavailable')}</p>`:''}
-      ${status.error?`<p class="muted">${esc(message(status.error))}</p>`:''}`;
+    const cloud=ownerProfile.icloudCalendarAccess&&!google;
+    const unavailable=status.connection==='managed'||(!cloud&&status.nativeMac===false);
+    const canConnect=!blocked&&!unavailable&&(status.connection==='disconnected'||reconnect);
+    const managedLabel=status.nativeMac===false?'On Windows or Android, use the app through a Mac running the shared server.':'Connect on the host Mac.';
+    const caption=blocked?'One calendar per company.':unavailable?managedLabel:
+      connected?'Connected':reconnect?'Reconnect':status.connection==='unavailable'?'Connection unavailable':'Not connected';
+    host.innerHTML=`<div class="cal-provider">
+      <img width="46" height="46" alt="" src="/assets/${google?'google-calendar.png':'apple-calendar.jpg'}">
+      <div><strong>${provider} Calendar</strong><small class="${connected?'calendar-connected':'muted'}" role="status">${t(caption)}</small></div>
+      ${status.enabled&&!unavailable?`<button type="button" class="secondary calendar-gear" aria-label="${settings}" title="${settings}">⚙</button>`:''}
+      </div>
+      ${status.enabled&&!unavailable?`<div><strong>${esc(status.name)}</strong><div class="muted">${t('Last Synced')} · ${status.synced?esc(new Date(status.synced*1000).toLocaleString(lang)):'—'}</div></div>`:''}
+      ${status.error&&!unavailable?`<p class="muted">${esc(message(status.error))}</p>`:''}
+      ${canConnect||status.enabled&&!unavailable?`<div class="cal-buttons">
+        ${canConnect?`<button type="button" class="calendar-connect" aria-label="${esc(t('Connect '+provider+' Calendar'))}">${t(reconnect?'Reconnect':'Connect')}</button>`:''}
+        ${canConnect&&!status.enabled&&!cloud?`<button type="button" class="secondary calendar-create">${t('Create calendar')}</button>`:''}
+        ${status.enabled?`<button type="button" class="secondary calendar-disconnect">${t('Disconnect')}</button>`:''}
+      </div>`:''}
+      ${calendarGuide(provider,cloud)}`;
+    const create=host.querySelector('.calendar-create');
+    if(create)create.onclick=()=>createExternalCalendar(provider);
     const connect=host.querySelector('.calendar-connect'), gear=host.querySelector('.calendar-gear');
     const disconnect=host.querySelector('.calendar-disconnect');
     if(disconnect)disconnect.onclick=()=>disconnectCalendar(provider,prefix);
@@ -440,26 +522,24 @@ function renderCalendarConnection(host,provider,status) {
 }
 async function calendarStatus() {
   const host=$('calendarLink');if(!host)return;
-  const available=ownerProfile.icloudCalendarAccess||ownerProfile.localCalendarAccess!==false;
-  const google=ownerProfile.localCalendarAccess&&!ownerProfile.icloudCalendarAccess;
-  const notice=ownerProfile.sharedMacCalendar?'Connect a calendar on the host Mac. Appointments are shared here.':
-    ownerProfile.mobileTest?'Calendar sync is off in mobile test mode.':'Sign in as the installation owner on the Mac to connect.';
-  host.innerHTML=`<section class="panel" role="status">${t(available?'Checking connection…':notice)}</section>`;
-  if(!available)return;
   const company=ownerProfile.companyId;
+  const providers=['Apple','Google'];
+  host.innerHTML=`<section class="panel" role="status">${t('Checking connection…')}</section>`;
   try {
-    const providers=google?['Apple','Google']:['Apple'];
-    const statuses=await Promise.all(providers.map(provider=>calendarAPI(provider==='Google'?'google/status':'status')));
+    const statuses=await Promise.all(providers.map(provider=>{
+      const local=ownerProfile.localCalendarAccess&&!ownerProfile.icloudCalendarAccess;
+      if(!local&&!(provider==='Apple'&&ownerProfile.icloudCalendarAccess))return {connection:'managed'};
+      return calendarAPI(provider==='Google'?'google/status':'status');
+    }));
     if(!host.isConnected||company!==ownerProfile.companyId)return;
     host.replaceChildren();
     const active=statuses.findIndex(status=>status.enabled);
     providers.forEach((provider,index)=>{
-      if(active!==-1&&index!==active)return;
       const panel=document.createElement('section');
-      panel.className='panel';
+      panel.className='panel cal-tile';
       panel.id=provider.toLowerCase()+'Connection';
       host.append(panel);
-      renderCalendarConnection(panel,provider,statuses[index]);
+      renderCalendarConnection(panel,provider,statuses[index],active!==-1&&index!==active);
     });
   } catch(error) {
     if(host.isConnected)host.textContent=calendarMessage(error.message);

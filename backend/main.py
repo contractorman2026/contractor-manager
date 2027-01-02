@@ -159,7 +159,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     def index(request:Request):return FileResponse(ROOT/'frontend'/(('index.html' if auth.identity(request)['role']=='owner' else 'staff.html') if auth.valid(request) else 'login.html'))
     @app.get('/assets/{name}')
     def asset(name:str):
-        if name not in ('app.js','style.css','login.js','settings.js','account.js','es.js','team.js','staff.js','workspace.js','workspace.css','change-orders.js','calendar.js','secure-uuid.js'):return JSONResponse({},404)
+        if name not in ('app.js','style.css','login.js','settings.js','account.js','es.js','team.js','staff.js','workspace.js','workspace.css','change-orders.js','calendar.js','apple-calendar.jpg','google-calendar.png','secure-uuid.js'):return JSONResponse({},404)
         return FileResponse(ROOT/'frontend'/name)
     @app.get('/api/v1/auth/status')
     @app.get('/api/auth/status')
