@@ -72,10 +72,11 @@ class GoogleCalendarTests(unittest.TestCase):
                 self.assertEqual(phone.put('/api/v1/appointments/'+eid,json=dict(visit,revision=revision())).status_code,200)
                 for route, cal in [(apple,'a'),(google,'g')]:
                     if route==google:
-                        for data in [{'calendar':cal},{'calendar':'private','switch':True}]:
+                        for data in [{'calendar':cal},{'calendar':cal,'switch':True}]:
                             self.assertEqual(mac.post(route+'connection',json=data).status_code,409)
                             self.assertTrue(mac.get(apple+'status').json()['enabled'])
-                    self.assertEqual(mac.post(route+'connection',json={'calendar':cal,'switch':route==google}).status_code,200)
+                        self.assertEqual(mac.post(apple+'connection',json={'calendar':None}).status_code,200)
+                    self.assertEqual(mac.post(route+'connection',json={'calendar':cal}).status_code,200)
                     self.assertEqual(mac.post(route+'sync').status_code,200)
                     self.assertIn((cal,eid),sent)
                 self.assertEqual(mac.post(google+'sync').status_code,200)
@@ -86,9 +87,10 @@ class GoogleCalendarTests(unittest.TestCase):
                     self.assertEqual(mac.post(route+'sync').status_code,200)
                 self.assertCountEqual(deleted,[('g',eid)])
                 self.assertFalse(mac.get(apple+'status').json()['enabled'])
-                self.assertEqual(mac.post(apple+'connection',json={'calendar':'a','switch':True}).status_code,200)
-                self.assertFalse(mac.get(google+'status').json()['enabled'])
-                self.assertEqual(mac.post(google+'connection',json={'calendar':'g','switch':True}).status_code,200)
+                self.assertEqual(mac.post(apple+'connection',json={'calendar':'a','switch':True}).status_code,409)
+                self.assertTrue(mac.get(google+'status').json()['enabled'])
+                choices.append(dict(choices[0],id='another'))
+                self.assertEqual(mac.post(google+'connection',json={'calendar':'another'}).status_code,409)
                 choices[0]['title']='Personal'
                 self.assertEqual(mac.post(google+'sync').status_code,409)
                 self.assertEqual(mac.post(google+'connection',json={'calendar':None}).status_code,200)

@@ -27,7 +27,7 @@ context.calendarAPI=async(path,body)=>{
   if(path.endsWith('status'))return {enabled:active===provider,issues:{},connection:active===provider?'connected':'disconnected'};
   if(path.endsWith('calendars'))return [{id:'g',title:'Demo',source:'Test'}];
   if(path.endsWith('connection')){
-    if(active&&body.calendar)assert.equal(body.switch,true);
+    assert.ok(!('switch' in body));
     active=body.calendar?provider:'';
   }
 };
@@ -35,22 +35,17 @@ context.refreshCalendar=()=>{};
 (async()=>{
   await context.calendarStatus();
   assert.equal(panels.length,2);
-  await panels[0].buttons['.calendar-connect'].onclick();
-  await dialog.confirm();
-  for(const provider of ['Apple','Google']){
+  for(const [index,provider] of ['Apple','Google'].entries()){
+    await panels[index].buttons['.calendar-connect'].onclick();
+    await dialog.confirm();
     await context.calendarStatus();
     assert.deepEqual(panels.map(p=>p.id),[provider.toLowerCase()+'Connection']);
-    assert.ok(!panels[0].buttons['.calendar-connect']);
-    await panels[0].buttons['.calendar-switch'].onclick();
-    assert.match(dialog.body,/Встречи останутся/);
+    assert.doesNotMatch(panels[0].innerHTML,/calendar-switch|calendar-connect"/);
+    await panels[0].buttons['.calendar-disconnect'].onclick();
     assert.equal(active,provider);
     await dialog.confirm();
-    assert.notEqual(active,provider);
+    await context.calendarStatus();
+    assert.equal(panels.length,2);
   }
-  await context.calendarStatus();
-  await panels[0].buttons['.calendar-disconnect'].onclick();
-  await dialog.confirm();
-  await context.calendarStatus();
-  assert.equal(panels.length,2);
-  console.log('Calendar switch UI logic passed');
+  console.log('Single active calendar UI logic passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

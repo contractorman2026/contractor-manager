@@ -169,7 +169,7 @@ class CalendarSync:
                 c.execute("ALTER TABLE cm_calendar_links ADD COLUMN icloud_secret BLOB")
 
             # Earlier local installs could have both links. Keep the original
-            # Apple connection and retain Google's mappings for a future switch.
+            # Apple connection and retain Google's mappings for reconnection.
             c.execute("""UPDATE cm_calendar_links SET enabled=0
                          WHERE enabled=1 AND company IN (
                              SELECT ? || company FROM cm_calendar_links WHERE enabled=1
@@ -318,7 +318,16 @@ class CalendarSync:
             c.execute("INSERT OR REPLACE INTO cm_calendar_deletions VALUES(?,?,?,?)",
                       (key,link[0],eid,json.dumps(entry)))
 
-    def configure(self, cid, calendar, *, switch=False):
+    @staticmethod
+    def check_active_calendar(c, cid, calendar):
+        # Run inside the write transaction so concurrent tabs cannot replace a link.
+        workspace = cid.removeprefix(GOOGLE_PREFIX)
+        if c.execute("""SELECT 1 FROM cm_calendar_links WHERE enabled=1
+                        AND company IN (?,?) AND (company<>? OR calendar<>?)""",
+                     (workspace, GOOGLE_PREFIX + workspace, cid, calendar)).fetchone():
+            raise BridgeError("already_connected")
+
+    def configure(self, cid, calendar):
         if self.icloud or not self.local_enabled:
             raise BridgeError("invalid")
         with self.lock, closing(self.store.connect()) as c, c:
@@ -331,14 +340,8 @@ class CalendarSync:
             choice = next((x for x in choices if x["id"] == calendar), None)
             if choice is None:
                 raise BridgeError("unavailable")
-            # Switch only after checking the destination. A uniqueness failure
-            # rolls back the entire transaction, including the old connection.
             c.execute("BEGIN IMMEDIATE")
-            other = cid.removeprefix(GOOGLE_PREFIX) if cid.startswith(GOOGLE_PREFIX) else GOOGLE_PREFIX + cid
-            if c.execute("SELECT 1 FROM cm_calendar_links WHERE company=? AND enabled=1", (other,)).fetchone():
-                if not switch:
-                    raise BridgeError("retry")
-                c.execute("UPDATE cm_calendar_links SET enabled=0,error=NULL WHERE company=?", (other,))
+            self.check_active_calendar(c, cid, calendar)
             row = c.execute("SELECT calendar,marker FROM cm_calendar_links WHERE company=?", (cid,)).fetchone()
             if row and row[0] != calendar:
                 c.execute("DELETE FROM cm_calendar_matches WHERE company=?", (cid,))
@@ -370,7 +373,7 @@ class CalendarSync:
                 c.execute("""UPDATE cm_calendar_links SET enabled=0,error=NULL,icloud_secret=NULL
                     WHERE company=? AND icloud_owner=?""", (cid, owner))
                 return
-            c.execute("UPDATE cm_calendar_links SET enabled=0 WHERE company=?", (GOOGLE_PREFIX + cid,))
+            self.check_active_calendar(c, cid, calendar)
             secret = self.icloud.encrypt(json.dumps([cid, owner, calendar, body["email"], body["password"]]).encode())
             row = c.execute("SELECT calendar,marker,icloud_owner FROM cm_calendar_links WHERE company=?", (cid,)).fetchone()
             same_calendar = row and row[0] == calendar and row[2] == owner
@@ -564,7 +567,7 @@ def calendar_router(service, *, google=False):
             if service.icloud:
                 service.configure_icloud(request.state.identity, body["calendar"], body)
             else:
-                service.configure(cid(request),body["calendar"],switch=body.get("switch") is True)
+                service.configure(cid(request),body["calendar"])
             return service.status(cid(request))
         except BridgeError as e:
             raise HTTPException(409, str(e)) from None
