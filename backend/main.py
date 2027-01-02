@@ -18,7 +18,7 @@ from .documents_api import documents_router
 from .payments_api import payments_router
 from .estimate_invoices_api import estimate_invoice_router
 from .team import TeamAuth
-from .calendar_sync import CalendarSync, calendar_router, shared_test_bridge
+from .calendar_sync import CalendarSync, calendar_router, mac_calendar_bridge
 from contextlib import asynccontextmanager, contextmanager
 import sqlite3
 import stat
@@ -92,7 +92,7 @@ def create_app(store,port=8765, *, read_finances=None, deliver_verification=None
     auth.mobile_test_mode = mobile_test_host is not None
     auth.icloud_calendar_access = icloud_key is not None
     if mac_calendar:
-        calendar=CalendarSync(store,auth,bridge=shared_test_bridge)
+        calendar=CalendarSync(store,auth,bridge=mac_calendar_bridge)
     elif public_origin:
         calendar=CalendarSync(store,auth,icloud_key=icloud_key,local_enabled=False)
     elif mobile_test_host:
@@ -305,7 +305,7 @@ def main():
     p.add_argument('--reload',action='store_true',help='Automatically restart development server after backend Python changes (requires isolated FOXF_FIX_DATA)')
     p.add_argument('--mobile-test', metavar='PRIVATE_IP', help='LAN test mode: bind to this private IPv4 address and use .mobile-test-data only (HTTP, fake records)')
     p.add_argument('--share-dev-data',action='store_true',help='With --mobile-test only: use the existing repository .dev-data test database after a verified backup')
-    p.add_argument('--mac-calendar',action='store_true',help='Enable dedicated Contractor Manager Test calendar on the host Mac in shared testing mode')
+    p.add_argument('--mac-calendar',action='store_true',help='Enable writable calendars on the host Mac in shared testing mode')
     p.add_argument('--local-calendar-owner-id', type=int,
                    help='Assign Mac calendar access to an existing owner on this installation')
     a=p.parse_args()

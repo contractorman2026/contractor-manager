@@ -167,7 +167,7 @@ struct Bridge {
             guard ["sync", "discover", "delete"].contains(request.action), let calendar = writable.first(where: { $0.calendarIdentifier == request.calendar })
             else { throw BridgeError("unavailable") }
             if request.google == true {
-                guard calendar.source.sourceType == .calDAV, calendar.title == "Contractor Manager Google"
+                guard calendar.source.sourceType == .calDAV
                 else { throw BridgeError("unavailable") }
             }
             if request.action == "delete" {

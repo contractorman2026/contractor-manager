@@ -99,32 +99,23 @@ def apple_bridge(command):
     return payload
 
 
-TEST_CALENDAR_NAME = "Contractor Manager Test"
-
-
 # Only the calendar metadata tables use a provider prefix. Workspace IDs
 # remain "legacy" or generated hex strings, and Apple links stay unchanged.
 GOOGLE_PREFIX = "google:"
-GOOGLE_NAME = "Contractor Manager Google"
 
 
 def google_bridge(command):
-    return dedicated_bridge(command, GOOGLE_NAME, google=True)
+    return mac_calendar_bridge(command, google=True)
 
 
-def shared_test_bridge(command):
-    return dedicated_bridge(command, TEST_CALENDAR_NAME)
-
-
-def dedicated_bridge(command, name, *, google=False):
-    """Only the dedicated test calendar may cross the LAN workspace boundary."""
+def mac_calendar_bridge(command, *, google=False):
+    """EventKit lists writable calendars. Restrict Google to CalDAV sources."""
     action = command["action"]
     listing = command if action in ("authorize", "list") else {"action": "list"}
-    choices = [row for row in apple_bridge(listing) if row["title"] == name
-               and (not google or row.get("calDAV") is True)]
+    choices = [row for row in apple_bridge(listing) if not google or row.get("calDAV") is True]
     if action in ("authorize", "list"):
         return choices
-    # Recheck the live title and persistent ID, including on background sync.
+    # Recheck access by persistent ID, including on background sync.
     if action not in ("sync", "delete", "discover") or not any(
             row["id"] == command.get("calendar") for row in choices):
         raise BridgeError("unavailable")
@@ -191,11 +182,6 @@ class CalendarSync:
                 raise BridgeError("unavailable")
             return google_bridge
         return self.bridge
-
-    def accepts_link(self, cid, name):
-        if cid.startswith(GOOGLE_PREFIX):
-            return self.local_enabled and not self.icloud and name == GOOGLE_NAME
-        return self.bridge is not shared_test_bridge or name == TEST_CALENDAR_NAME
 
     def status(self, cid, *, verify=False):
         with closing(self.store.connect()) as c:
@@ -306,9 +292,9 @@ class CalendarSync:
         for key in (workspace, GOOGLE_PREFIX + workspace):
             if key == exclude:
                 continue
-            link = c.execute("""SELECT calendar,marker,name FROM cm_calendar_links
+            link = c.execute("""SELECT calendar,marker FROM cm_calendar_links
                 WHERE company=? AND enabled=1 AND (icloud_owner IS NOT NULL)=?""", (key, bool(self.icloud))).fetchone()
-            if not link or not self.accepts_link(key,link[2]):
+            if not link:
                 continue
             match = c.execute("SELECT native,external,base FROM cm_calendar_matches WHERE company=? AND event=?",
                               (key,eid)).fetchone()
@@ -409,12 +395,10 @@ class CalendarSync:
             return
         workspace = cid.removeprefix(GOOGLE_PREFIX)
         with self.lock, closing(self.store.connect()) as c:
-            link = c.execute("""SELECT calendar,marker,icloud_owner,icloud_secret,name FROM cm_calendar_links
+            link = c.execute("""SELECT calendar,marker,icloud_owner,icloud_secret FROM cm_calendar_links
                 WHERE company=? AND enabled=1 AND (icloud_owner IS NOT NULL)=?""",
                 (cid, bool(self.icloud))).fetchone()
             if not link:
-                return
-            if not self.accepts_link(cid, link[4]):
                 return
             state = self.auth.read_state(self.store, workspace)
             events = appointments(state["data"] or {})

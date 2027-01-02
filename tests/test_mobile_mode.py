@@ -79,11 +79,11 @@ class MobileModeTests(unittest.TestCase):
     def test_shared_mac_calendar_from_phone(self):
         from uuid import uuid4
         import threading
-        from backend.calendar_sync import CalendarSync, TEST_CALENDAR_NAME
+        from backend.calendar_sync import CalendarSync
         url='http://192.168.1.10:8766'
         h={'X-FoxFix':'local','Origin':url,'X-Company-Id':'legacy'}
         account=dict(email='mobile@example.test',name='Test Owner',company='Demo',language='ru',password='test-only-password-123')
-        choices=[dict(id='private',title='Personal'),dict(id='test',title=TEST_CALENDAR_NAME)]
+        choices=[dict(id='private',title='Personal'),dict(id='test',title='Work')]
         sent=[]
         synced=threading.Event()
         def bridge(cmd):
@@ -117,8 +117,8 @@ class MobileModeTests(unittest.TestCase):
                     self.assertEqual(device.get('/api/calendar/status',headers=spoof).status_code,403)
                     for operation in ['connection','calendars','sync','resolve','delete']:
                         self.assertEqual(device.post('/api/calendar/'+operation,headers=spoof,json={}).status_code,403)
-                self.assertEqual(mac.post('/api/calendar/calendars',headers=h,json={}).json(),choices[1:])
-                self.assertEqual(mac.post('/api/calendar/connection',headers=h,json={'calendar':'private'}).status_code,409)
+                self.assertEqual(mac.post('/api/calendar/calendars',headers=h,json={}).json(),choices)
+                self.assertEqual(mac.post('/api/calendar/connection',headers=h,json={'calendar':'missing'}).status_code,409)
                 eid=str(uuid4())
                 state=phone.get('/api/state',headers=h).json()
                 event=dict(title='Demo visit',start=1800000000,end=1800003600,address='Demo',revision=state['revision'])
@@ -130,6 +130,8 @@ class MobileModeTests(unittest.TestCase):
                 self.assertEqual(sent[0]['id'],eid)
                 self.assertEqual(sent[0]['local']['title'],'Demo visit')
                 choices[1]['title']='Personal'
+                self.assertEqual(mac.post('/api/calendar/sync',headers=h,json={}).status_code,200)
+                choices.pop(1)
                 self.assertEqual(mac.post('/api/calendar/sync',headers=h,json={}).status_code,409)
                 self.assertEqual(mac.get('/api/calendar/status',headers=h).json()['connection'],'reconnect')
 

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from backend.calendar_sync import CalendarSync, GOOGLE_NAME, TEST_CALENDAR_NAME
+from backend.calendar_sync import CalendarSync
 from contextlib import closing
 from backend.main import create_app
 from backend.storage import Store
@@ -32,10 +32,10 @@ class GoogleCalendarTests(unittest.TestCase):
         headers = {'X-FoxFix':'local','Origin':url,'X-Company-Id':'legacy'}
         account = dict(email='owner@example.test',name='Test Owner',company='Demo',
                        language='ru',password='test-only-password-123')
-        choices = [dict(id='g',title=GOOGLE_NAME,calDAV=True,source='Demo'),
-                   dict(id='a',title=TEST_CALENDAR_NAME),
+        choices = [dict(id='g',title='Work',calDAV=True,source='Demo'),
+                   dict(id='a',title='Home'),
                    dict(id='private',title='Personal',calDAV=True),
-                   dict(id='local',title=GOOGLE_NAME,calDAV=False)]
+                   dict(id='local',title='Work',calDAV=False)]
         sent, deleted = [], []
         visit = dict(title='Demo',start=1800000000,end=1800003600,address='Demo')
         def bridge(cmd):
@@ -64,8 +64,8 @@ class GoogleCalendarTests(unittest.TestCase):
                 google = apple+'google/'
                 self.assertEqual(phone.get(google+'status').status_code,403)
                 self.assertEqual(phone.post(google+'connection',json={'calendar':'g'}).status_code,403)
-                self.assertEqual(mac.post(google+'calendars',json={}).json(),choices[:1])
-                self.assertEqual(mac.post(google+'connection',json={'calendar':'private'}).status_code,409)
+                self.assertEqual(mac.post(google+'calendars',json={}).json(),choices[::2])
+                self.assertEqual(mac.post(google+'connection',json={'calendar':'local'}).status_code,409)
                 eid = str(uuid4())
                 def revision():
                     return mac.get('/api/state').json()['revision']
@@ -92,6 +92,8 @@ class GoogleCalendarTests(unittest.TestCase):
                 choices.append(dict(choices[0],id='another'))
                 self.assertEqual(mac.post(google+'connection',json={'calendar':'another'}).status_code,409)
                 choices[0]['title']='Personal'
+                self.assertEqual(mac.post(google+'sync').status_code,200)
+                choices[0]['calDAV']=False
                 self.assertEqual(mac.post(google+'sync').status_code,409)
                 self.assertEqual(mac.post(google+'connection',json={'calendar':None}).status_code,200)
                 self.assertFalse(mac.get(google+'status').json()['enabled'])

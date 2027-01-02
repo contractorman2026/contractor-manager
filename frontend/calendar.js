@@ -54,14 +54,14 @@ const calendarLabels = {
   'Google Calendar settings': ['Настройки Google Calendar','Ajustes de Google Calendar'],
   'Disconnect Google Calendar?': ['Отключить Google Calendar?','¿Desconectar Google Calendar?'],
   'Disconnect the current calendar first.': ['Сначала отключите текущий календарь.','Desconecta primero el calendario actual.'],
-  'Add Google to Calendar on your Mac and create an empty “Contractor Manager Google” calendar in the Google account.': ['Добавьте Google в приложение «Календарь» на Mac. В аккаунте Google создайте пустой календарь «Contractor Manager Google».','Añade Google a Calendario en el Mac y crea un calendario vacío «Contractor Manager Google» en tu cuenta de Google.'],
+  'Add Google to Calendar on your Mac. Choose your Google account from the CalDAV sources.': ['Добавьте Google в приложение «Календарь» на Mac. В списке источников CalDAV выберите свой аккаунт Google.','Añade Google a Calendario en el Mac. Selecciona tu cuenta de Google entre las fuentes CalDAV.'],
   'No matching calendar. Refresh calendars on the Mac and check the helper build.': ['Календарь не найден. Обновите календари на Mac и проверьте сборку модуля.','No se encontró el calendario. Actualiza los calendarios en el Mac y comprueba el módulo.'],
-  'Verify the Google account below. Test appointments, addresses, edits and deletions sync both ways.': ['Проверьте, что выбран аккаунт Google. Тестовые встречи, адреса, изменения и удаления синхронизируются в обе стороны.','Verifica la cuenta de Google. Las citas de prueba, direcciones, cambios y eliminaciones se sincronizan en ambos sentidos.'],
+  'Verify the Google account below. Appointments, addresses, edits and deletions sync both ways.': ['Проверьте, что выбран аккаунт Google. Встречи, адреса, изменения и удаления синхронизируются в обе стороны.','Verifica la cuenta de Google. Las citas, direcciones, cambios y eliminaciones se sincronizan en ambos sentidos.'],
   'Connect a calendar on the host Mac. Appointments are shared here.': ['Подключение настраивается на Mac. Здесь можно просматривать и создавать встречи.','Configura la conexión en el Mac. Aquí puedes ver y crear citas.'],
   'Calendar sync is off in mobile test mode.': ['Синхронизация календаря отключена в режиме мобильного тестирования.','La sincronización del calendario está desactivada en la prueba móvil.'],
   'Sign in as the installation owner on the Mac to connect.': ['Для подключения войдите на Mac под учётной записью владельца установки.','Para conectar, inicia sesión en el Mac como propietario de la instalación.'],
-  'Create a calendar named “Contractor Manager Test” in Apple Calendar on the Mac, then try again.': ['Создайте на Mac в Календаре Apple календарь «Contractor Manager Test» и повторите подключение.','Crea un calendario llamado «Contractor Manager Test» en Calendario de Apple en el Mac y vuelve a intentarlo.'],
-  'Only test appointments. This calendar syncs both ways with devices on your network.': ['Только тестовые встречи. Изменения в этом календаре и в приложении на устройствах вашей сети синхронизируются в обе стороны.','Solo citas de prueba. Los cambios se sincronizan en ambos sentidos con los dispositivos de tu red.'],
+  'No writable calendars found. Check calendar access on your Mac.': ['Нет календарей с правом редактирования. Проверьте доступ к календарям на Mac.','No se encontraron calendarios editables. Comprueba el acceso en el Mac.'],
+  'Check the account and calendar. Appointments, edits and deletions sync both ways.': ['Проверьте аккаунт и календарь. Встречи, изменения и удаления синхронизируются в обе стороны.','Comprueba la cuenta y el calendario. Las citas, los cambios y las eliminaciones se sincronizan en ambos sentidos.'],
   'Connection unavailable': ['Подключение недоступно','Conexión no disponible'],
   'Checking connection…': ['Проверяем подключение…','Comprobando la conexión…'],
 
@@ -363,7 +363,7 @@ function calendarMessage(code) {
   if(code==='icloud_calendar')return t('Choose a writable iCloud calendar.');
   return t(({delete_pending:'Deletion pending',permission:'Allow full calendar access in macOS settings',no_helper:'Calendar helper unavailable',in_use:'Used by another company',conflict:'Edited in both calendars',missing:'Missing in Apple Calendar',retry:'Refresh and try again',unsupported:'Check event in Apple Calendar',ambiguous:'Check event in Apple Calendar'})[code]||'Calendar unavailable');
 }
-const googleSetup='Add Google to Calendar on your Mac and create an empty “Contractor Manager Google” calendar in the Google account.';
+const googleSetup='Add Google to Calendar on your Mac. Choose your Google account from the CalDAV sources.';
 async function chooseGoogleCalendar() {
   const company=ownerProfile.companyId;
   try {
@@ -373,7 +373,7 @@ async function chooseGoogleCalendar() {
       alert(t(googleSetup)+'\n'+t('No matching calendar. Refresh calendars on the Mac and check the helper build.')+' sh native/calendar/build.sh');
       return;
     }
-    foxDialog('Connect Google Calendar',`<p>${t('Verify the Google account below. Test appointments, addresses, edits and deletions sync both ways.')}</p>
+    foxDialog('Connect Google Calendar',`<p>${t('Verify the Google account below. Appointments, addresses, edits and deletions sync both ways.')}</p>
       <select id="googleCalendar" aria-label="Google Calendar"><option value="">—</option>
       ${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
       'Connect Google Calendar',()=>{if(ownerProfile.companyId===company&&$('googleCalendar').value)
@@ -494,14 +494,17 @@ function enterICloudCredentials(reconnect) {
 }
 function showCalendarChoices(action,calendars,credentials) {
   const company=ownerProfile.companyId;
-  if(!calendars.length&&ownerProfile.sharedMacCalendar){
-    alert(t('Create a calendar named “Contractor Manager Test” in Apple Calendar on the Mac, then try again.'));
+  if(!calendars.length&&!credentials){
+    alert(t('No writable calendars found. Check calendar access on your Mac.'));
     return;
   }
   if(!calendars.length)throw Error(credentials?'icloud_calendar':'unavailable');
-  foxDialog(action,`<p>${t(ownerProfile.sharedMacCalendar?'Only test appointments. This calendar syncs both ways with devices on your network.':'Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.')}</p>
-    <select id="appleCalendar" aria-label="${esc(t('Apple Calendar settings'))}">${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
-    action,()=>company===ownerProfile.companyId&&calendarAction('connection',{...credentials,calendar:$('appleCalendar').value}),false,{focusTitle:true});
+  foxDialog(action,`<p>${t(!credentials?'Check the account and calendar. Appointments, edits and deletions sync both ways.':'Choose a dedicated iCloud calendar. New appointments from it will appear without a project. Titles, times and addresses sync both ways.')}</p>
+    <select id="appleCalendar" aria-label="${esc(t('Apple Calendar settings'))}"><option value="">—</option>${calendars.map(c=>`<option value="${esc(c.id)}">${esc(c.source)} · ${esc(c.title)}</option>`).join('')}</select>`,
+    action,()=>company===ownerProfile.companyId&&$('appleCalendar').value&&calendarAction('connection',{...credentials,calendar:$('appleCalendar').value}),false,{focusTitle:true});
+  const confirm=$('foxConfirm');
+  confirm.disabled=true;
+  $('appleCalendar').onchange=event=>{confirm.disabled=!event.target.value;};
 }
 async function chooseCalendar(reconnect=false) {
   const company=ownerProfile.companyId;
