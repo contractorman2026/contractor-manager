@@ -11,6 +11,10 @@
 - Начинай следующий этап разработки только после явного разрешения владельца.
 - Используй платные дополнительные ресурсы только после согласия владельца.
 
+## Напоминание перед публикацией
+
+Когда владелец начнёт подготовку к выгрузке на сервер, напомни ему о подключении Google Calendar и iCloud без Mac на Windows и Android. Сверь готовность с разделом «Календари перед публикацией» в `deploy/digitalocean/README.md`.
+
 ## Product and owner requirements
 Continue the existing v0.20.0 project, do not rewrite from scratch. Owner is a US residential remodeling contractor, Fox-Fix Remodel and Repair LLC, Central Pennsylvania. Product is intended for future sale to other contractors. Communicate with owner in Russian. UI supports English, Spanish and Russian; document language separate from UI/client preference. Keep company branding editable. Default focus: solo business owner; team module optional, disabled by default, preserve employee data and enforce server-side restrictions.
 
