@@ -1,6 +1,11 @@
 // Company expenses are workspace records. Client expenses stay on their owners.
 const businessLedger=(()=>{
  const labels={
+  allShort:['All','Все','Todos'],businessShort:['Business','Компания','Empresa'],
+  jobsShort:['Clients & projects','Клиенты и проекты','Clientes y proyectos'],
+  addShort:['Business expense','Расход компании','Gasto de empresa'],
+  jobAddShort:['Project expense','Расход проекта','Gasto de proyecto'],
+  clearShort:['Reset','Сбросить','Restablecer'],
   all:['All expenses','Все расходы','Todos los gastos'],business:['Business expenses','Расходы компании','Gastos de empresa'],
   jobs:['Client & project expenses','Расходы клиентов и проектов','Gastos de clientes y proyectos'],
   add:['Add business expense','Добавить расход компании','Añadir gasto de empresa'],
@@ -127,6 +132,9 @@ const businessLedger=(()=>{
    downloadPDF(new File([await res.blob()],'Expenses-'+today()+'.xlsx'));
   }catch{alert(tr('error'));}
  }
+ function ledgerLabel(key){
+  return `<span class="ledger-long">${tr(key)}</span><span class="ledger-short">${tr(key+'Short')}</span>`;
+ }
  function render(){
   if(company!==ownerProfile.companyId){company=ownerProfile.companyId;tab='all';from=to=category='';}
   const all=rows(),scope=all.filter(r=>tab==='all'||r.kind===tab);
@@ -145,17 +153,17 @@ const businessLedger=(()=>{
   const host=$('app');
   host.innerHTML=`<div class="ledger">
    <div class="top"><h1>${t('Expenses')}</h1><div class="row">
-    <button id="ledgerNew">+ ${tr('add')}</button><button id="ledgerJobNew" class="secondary">+ ${tr('jobAdd')}</button></div></div>
+    <button id="ledgerNew" aria-label="${tr('add')}">+ ${ledgerLabel('add')}</button><button id="ledgerJobNew" aria-label="${tr('jobAdd')}" class="secondary">+ ${ledgerLabel('jobAdd')}</button></div></div>
    <p class="muted">${tr('hint')}</p>
    ${dashboardRefreshFailed?`<p role="alert">${tr('error')}</p>`:''}
    ${due.length&&tab!=='jobs'?`<section class="panel"><h3>${tr('due')}</h3>${due.map((r,i)=>`<div class="top"><span>${nextDate(r.x)} · ${esc(r.x.vendor||r.name)} · ${money(r.amount)}</span><button data-renew="${i}">${tr('log')}</button></div>`).join('')}</section>`:''}
-   <div class="ledger-tabs">${['all','business','jobs'].map(k=>`<button data-scope="${k}" aria-pressed="${k===tab}" class="${k===tab?'':'secondary'}">${tr(k)}</button>`).join('')}</div>
+   <div class="ledger-tabs">${['all','business','jobs'].map(k=>`<button data-scope="${k}" aria-label="${tr(k)}" aria-pressed="${k===tab}" class="${k===tab?'':'secondary'}">${ledgerLabel(k)}</button>`).join('')}</div>
    <section class="panel">
     <div class="ledger-filters">
      <label>${tr('from')}<input type="date" id="ledgerFrom" value="${from}"></label>
      <label>${tr('to')}<input type="date" id="ledgerTo" value="${to}"></label>
      <label>${t('Category')}<select id="ledgerCategory">${option('',tr('categories'))}${[...options].map(([k,v])=>option(k,v,category)).join('')}</select></label>
-     <button class="secondary" id="ledgerClear">${tr('clear')}</button>
+     <button class="secondary" id="ledgerClear" aria-label="${tr('clear')}">${ledgerLabel('clear')}</button>
     </div>
     ${from&&to&&from>to?`<p role="alert">${tr('invalid')}</p>`:''}
     <div class="ledger-summary"><div><span class="muted">${tr('total')} · ${filtered.length}</span><div class="metric">${money(total)}</div></div>
